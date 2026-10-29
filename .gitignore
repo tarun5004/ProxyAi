@@ -4,6 +4,7 @@
 **/.next/
 **/coverage/
 *.tsbuildinfo
+backend/reports/
 
 # Local configuration and secrets
 **/.env

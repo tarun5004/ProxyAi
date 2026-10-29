@@ -142,6 +142,20 @@ Last Completed Task: Phase 11 — Testing and Hardening
 Last Completed Commit: feat(frontend): build technical recruiter-focused landing page
 ```
 
+## Approved Feature 1 — Lightweight LLM Evaluation and Regression Suite
+
+- [x] Add version-controlled synthetic cases for ALLOW, masking, BLOCK,
+  multiple PII types, prompt-injection regressions, and fake-provider failures.
+- [x] Reuse the production PII, policy, fake-provider, and ordered-fallback
+  abstractions without adding a second provider or policy system.
+- [x] Verify blocked prompts make zero provider calls and masked prompts send
+  only the transformed provider content.
+- [x] Emit a safe machine-readable report and deterministic terminal summary;
+  live-provider evaluation remains separate and disabled by default.
+- [x] Run the evaluation regression tests through the normal backend test glob.
+
+Details and case-authoring guidance: `docs/16_LLM_EVALUATION.md`.
+
 ## 4.1 Approved Live Chat Defect Remediation
 
 This corrective work does not start a new product phase or deployment. It may

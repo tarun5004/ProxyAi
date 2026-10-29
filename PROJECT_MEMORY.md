@@ -4,6 +4,15 @@ This file is a progress log. The approved documents in `docs/` remain the source
 
 ## Current Work
 
+- **Feature:** Lightweight deterministic LLM evaluation and regression suite.
+- **Status:** COMPLETE locally. Eight synthetic fake-provider cases cover
+  ALLOW, masking, BLOCK, multiple PII types, prompt-injection heuristics, and
+  timeout/server-error normalization. Reports omit all case inputs and raw
+  provider content; live evaluation is disabled by default.
+- **Verification:** `npm run evaluate` passed 8/8; landing verification and
+  frontend build passed. Full backend/release tests remain blocked by the
+  existing unavailable Redis/BullMQ environment.
+
 - **Phase:** Phase 12 remains in progress; final repository remediation is
   complete and live AWS certification remains deferred.
 - **Task:** Approved zero-cost public admin demo session implementation.
