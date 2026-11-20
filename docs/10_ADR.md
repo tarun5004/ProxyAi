@@ -715,7 +715,8 @@ Rejected because dashboard queries would become increasingly expensive.
 
 ## Status
 
-Accepted
+Superseded by ADR-031 for the target AWS deployment. Retained temporarily as
+the current-runtime regression baseline during migration.
 
 ## Context
 
@@ -773,7 +774,8 @@ Rejected because idempotency, queue processing, and short-lived cache access req
 
 ## Status
 
-Accepted
+Superseded by ADR-031 for the target AWS deployment. Retained temporarily as
+the current-runtime regression baseline during migration.
 
 ## Context
 
@@ -1354,7 +1356,8 @@ Rejected because it is unnecessary for MVP.
 
 ## Status
 
-Accepted
+Superseded by ADR-031. Historical deployment evidence remains valid, but the
+unfinished Phase 12 certification is not considered complete.
 
 ## Context
 
@@ -1414,7 +1417,7 @@ boundary without introducing Kubernetes.
 
 ## Status
 
-Accepted
+Superseded by ADR-031 for the target AWS deployment.
 
 ## Context
 
@@ -1808,13 +1811,103 @@ Rejected because it is inaccurate.
 
 ---
 
+# ADR-031 — Use a Cost-Bounded Serverless AWS Demo Architecture
+
+## Status
+
+Accepted
+
+## Context
+
+The recruiter demo receives approximately 10 to 40 real requests in a typical
+month. The earlier ECS/Fargate architecture requires an ALB, NAT path, and a
+continuously available BullMQ worker, creating idle cost and operational work
+that are not justified by this traffic. The AWS project has promotional
+credits, but the user requires a design target below USD 5 per month after
+credits.
+
+## Decision
+
+Use request-driven AWS services in `ap-south-1`:
+
+- S3 and CloudFront for static web assets;
+- API Gateway REST API plus Node.js Lambda for the application API and SSE;
+- DynamoDB on-demand for short-lived control state;
+- SQS plus Lambda consumers for background work;
+- MongoDB Atlas M0 for existing tenant data;
+- a separate bounded Python FastAPI/Mangum Lambda for public product Q&A.
+
+The migration keeps existing service interfaces and security order. Redis and
+BullMQ are removed only after characterization tests prove equivalent
+fail-closed, tenant-safe, idempotent behavior.
+
+## Alternatives Considered
+
+### Keep ECS/Fargate deep-stopped
+
+Rejected for the active demo because wake/rebuild operations and ALB/NAT idle
+cost reduce reliability and exceed the simplicity needed for recruiter use.
+
+### Run one low-cost EC2 or Lightsail server
+
+Rejected because it is still always-on, needs patching, and does not satisfy
+the requested scale-to-zero architecture.
+
+### Rewrite MongoDB data into DynamoDB
+
+Rejected for this migration because it changes tenant persistence and query
+semantics without a product need. DynamoDB is limited to bounded control state.
+
+### Keep BullMQ with managed Redis
+
+Rejected for the target because BullMQ requires polling infrastructure and a
+continuously available worker. SQS event-source mappings provide native
+request-driven worker activation.
+
+## Consequences
+
+### Positive
+
+- Near-zero idle compute for expected demo traffic.
+- Native queue retries, DLQs, concurrency controls, and scale-to-zero workers.
+- Clear interview discussion about cost, at-least-once delivery, idempotency,
+  cold starts, and gradual migration.
+- No ALB or NAT Gateway in the target path.
+
+### Negative
+
+- Lambda cold starts remain visible.
+- API Gateway REST API is retained for streaming even though HTTP API is
+  otherwise simpler.
+- Redis Lua semantics must be redesigned with DynamoDB conditional writes.
+- SQS delivery is at-least-once, so every consumer must be idempotent.
+- AWS Budgets and alarms do not provide a guaranteed USD 5 hard stop.
+
+## Implementation Guardrails
+
+- Region is `ap-south-1`.
+- Estimated steady-state cost must remain at or below USD 3 per month before
+  promotional credits.
+- NAT Gateway, ALB, ECS/EC2 services, ElastiCache, DocumentDB, OpenSearch,
+  provisioned Lambda concurrency, and provisioned DynamoDB capacity are
+  forbidden.
+- Every queue has a DLQ, bounded retries, and idempotent processing.
+- DynamoDB tables use on-demand billing and TTL where state is temporary.
+- Public demo administration is read-only server-side and cannot export or
+  read another user's chat.
+- The public knowledge assistant can read only a curated public-safe corpus.
+- No AWS resource is created until project-plan state, least privilege, and
+  cost gates pass.
+
+---
+
 ## 4. Rejected and Deferred Technology Summary
 
 | Technology or Feature | Decision | Reason |
 |---|---|---|
 | Microservices | Rejected for MVP | Too much operational complexity |
 | Kafka | Rejected for MVP | BullMQ is sufficient at expected scale |
-| Kubernetes/EKS | Rejected for MVP | ECS/Fargate is sufficient for the approved deployment |
+| Kubernetes/EKS | Rejected for MVP | Serverless AWS services are sufficient for the approved demo |
 | WebSockets | Rejected for chat MVP | One-way fetch streaming is sufficient |
 | ML intent classifier | Deferred | Rule-based logic is easier to test and explain |
 | NER-based PII system | Deferred | Regex-based MVP is more realistic |
@@ -1863,6 +1956,7 @@ Rejected because it is inaccurate.
 | ADR-028 | Search limitation |
 | ADR-029 | Testing release gate |
 | ADR-030 | Documentation integrity |
+| ADR-031 | Cost-bounded serverless AWS deployment |
 
 ---
 
@@ -2025,7 +2119,8 @@ The ADRs align with:
 - MongoDB database design;
 - authenticated fetch-streaming API;
 - security threat model;
-- AWS ECS/Fargate deployment architecture;
+- historical AWS ECS/Fargate evidence and the active ADR-031 serverless
+  deployment architecture;
 - testing release gates;
 - beginner-friendly README.
 

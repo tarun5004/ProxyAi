@@ -1743,3 +1743,21 @@ current deployment prerequisite or completion gate.
 - Blocked prompts make zero provider calls.
 - Never log sensitive content or secrets.
 - Encryption failure never falls back to plaintext.
+
+## Latest Task — Cost-Bounded AWS Serverless Re-platform Approval
+
+- **Architecture change:** ADR-031 supersedes Redis/BullMQ/ECS/Fargate as the
+  target AWS demo architecture while retaining those implementations as the
+  current regression baseline during incremental migration.
+- **Target:** `ap-south-1`, S3/CloudFront, API Gateway REST API, Node Lambda,
+  DynamoDB on-demand control state, SQS/Lambda workers, MongoDB Atlas M0, and a
+  bounded Python FastAPI/LangGraph public knowledge assistant.
+- **Cost contract:** steady-state estimate must remain at or below USD 3 per
+  month before credits. NAT Gateway, ALB, ECS/EC2 services, ElastiCache,
+  DocumentDB, OpenSearch, provisioned concurrency, and provisioned DynamoDB
+  capacity are forbidden.
+- **Evidence boundary:** the AWS console shows USD 100 credits, but the
+  read-only CLI still reports Free Plan status `NOT_STARTED`. Wave 0 may run
+  locally; AWS mutations remain blocked until the state is reconciled.
+- **Safety:** Phase 12 P12-09/P12-10 are superseded, not marked passed. No
+  historical ECS evidence is deleted or relabelled as serverless evidence.

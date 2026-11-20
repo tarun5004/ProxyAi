@@ -1,19 +1,49 @@
 # ProxiAI AWS Deployment Architecture
 
 **Document ID:** DEPLOY-001
-**Status:** Approved deployment contract; live release certification pending
-**Target:** Immutable ECR images promoted through ECS/Fargate staging,
-production, and rollback
+**Status:** Historical ECS contract retained; serverless supersession approved
+**Active Contract Marker:** `SERVERLESS_SUPERSESSION: ACTIVE`
+**Target:** Cost-bounded, request-driven AWS services in `ap-south-1`
 
 ## 1. Purpose
 
-This document defines the production deployment boundary for the existing
-ProxiAI application. It does not add product behavior and does not advance
-Phase 8 or later product features.
+This document preserves the historical ECS deployment boundary and records its
+approved supersession. Historical ECS evidence remains valid for explaining
+the earlier architecture, but unfinished ECS certification is not treated as
+complete and no new ECS resources are approved for the recruiter demo.
 
-## 2. Canonical Platform
+## 1.1 Approved Serverless Supersession — 2026-11-20
 
-The canonical deployment system is:
+ADR-031 supersedes ADR-011, ADR-012, ADR-022, and ADR-023 for the target AWS
+deployment. Migration is incremental: the current Redis/BullMQ runtime remains
+the regression baseline until each responsibility has a tested replacement.
+
+The active target is:
+
+- S3 and CloudFront for static landing assets;
+- API Gateway REST API and Node.js Lambda for the application API and streamed
+  chat responses;
+- DynamoDB on-demand with TTL and conditional writes for short-lived control
+  state;
+- SQS with Lambda consumers, DLQs, partial batch responses, bounded retries,
+  and idempotent processing for background work;
+- MongoDB Atlas M0 as the existing tenant data store;
+- a separate bounded Python FastAPI/Mangum Lambda for the public ProxiAI
+  knowledge assistant;
+- Secrets Manager or encrypted deployment inputs for runtime secrets.
+
+The design forbids NAT Gateway, Application Load Balancer, ECS/EC2 services,
+ElastiCache, DocumentDB, OpenSearch, provisioned Lambda concurrency, and
+provisioned DynamoDB capacity. The steady-state estimate must remain at or
+below USD 3 per month before promotional credits, leaving margin below the USD
+5 operating target. AWS alarms are warnings, not a guaranteed hard stop.
+
+No AWS mutation is allowed while the console and CLI project-plan state are
+inconsistent or before cost and least-privilege deployment gates pass.
+
+## 2. Historical ECS Platform
+
+The superseded Phase 12 deployment system was:
 
 - Docker images in Amazon ECR;
 - three Amazon ECS/Fargate services for staging, production, and rollback;

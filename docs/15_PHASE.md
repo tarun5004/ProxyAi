@@ -134,12 +134,12 @@ test(security): add cross-tenant conversation tests
 Update this block at the end of every work session.
 
 ```text
-Current Phase: Phase 12 — Docker, CI/CD, and Deployment (Accelerated)
-Current Task: P12-09 — Certify the immutable ECS staging and production release
-Current Status: Repository remediation is in progress; frontend/API recovered, worker and live release gates remain blocked
-Current Blocker: Rotate the exposed Redis credential, update the protected secret, and restore BullMQ-compatible quota/capacity before deployment
-Last Completed Task: Phase 11 — Testing and Hardening
-Last Completed Commit: feat(frontend): build technical recruiter-focused landing page
+Current Phase: Phase 13 — Cost-Bounded Serverless Re-platform
+Current Task: P13-01 — Recover baseline and lock architecture/cost guardrails
+Current Status: Wave 0 in progress; no AWS resources created
+Current Blocker: AWS console shows credits while CLI plan state remains NOT_STARTED; deployment is held until reconciled
+Last Completed Task: P13-01A — Structured-output baseline recovery
+Last Completed Commit: fix(chat): recover structured output baseline
 ```
 
 ## Approved Feature 1 — Lightweight LLM Evaluation and Regression Suite
@@ -1378,7 +1378,46 @@ Do not randomly change several files.
 
 ---
 
-# 25. Phase Progress Tracker
+# 25. Phase 13 — Cost-Bounded Serverless Re-platform
+
+**Approved:** 2026-11-20
+
+Phase 12 P12-09 and P12-10 are superseded, not passed. Their ECS artifacts and
+historical evidence remain architecture evidence, but no new ECS, ALB, NAT, or
+always-on worker deployment is approved for the recruiter demo.
+
+## Phase 13 Tasks
+
+- [ ] P13-01 — Recover the repository baseline and lock architecture/cost
+  guardrails without AWS mutations.
+- [ ] P13-02 — Replace Redis control-state responsibilities with DynamoDB
+  on-demand adapters and fail-closed characterization tests.
+- [ ] P13-03 — Replace BullMQ producers/consumers with SQS, Lambda event-source
+  mappings, DLQs, partial batch responses, and idempotent consumers.
+- [ ] P13-04 — Package the Node API for Lambda and preserve streamed chat,
+  authentication, encryption, tenant isolation, and safe readiness behavior.
+- [ ] P13-05 — Add S3/CloudFront hosting and the request-driven frontend path
+  without exposing backend secrets.
+- [ ] P13-06 — Replace the current public demo shortcut with a bounded
+  `PUBLIC_ADMIN_DEMO` login whose mutations and cross-user access are denied.
+- [ ] P13-07 — Add the public Python FastAPI/LangGraph ProxiAI knowledge
+  assistant over a curated public-safe corpus.
+- [ ] P13-08 — Configure CI/CD, run local release gates, deploy manually with
+  least privilege, and perform one controlled live AI verification.
+
+## Phase 13 Exit Criteria
+
+- [ ] Estimated steady-state AWS cost is at most USD 3 per month before
+  promotional credits, with no forbidden always-on resources.
+- [ ] API and queue workers scale to zero and recover safely from duplicate
+  delivery, retries, and cold starts.
+- [ ] Existing chat security order, tenant isolation, encryption, and
+  zero-provider-call BLOCK behavior remain verified.
+- [ ] Public demo admin is read-only server-side and expires without refresh.
+- [ ] Public knowledge assistant cannot access tenant or private data.
+- [ ] Live deployment evidence is separated from local and mocked evidence.
+
+# 26. Phase Progress Tracker
 
 | Phase | Status | Notes |
 |---|---|---|
@@ -1394,12 +1433,17 @@ Do not randomly change several files.
 | Phase 9 | Completed | Versioned AES-GCM storage, append-only audit, audited admin mutations, safe export, migration, and tenant/security gates verified |
 | Phase 10 | Completed | Bounded API/worker metrics, dashboard, alerts, dedicated runbooks, redaction/cardinality gates, and private scrape boundaries verified |
 | Phase 11 | Completed | Coverage, ten security gates, isolated Mongo/Redis/BullMQ integration, Docker, and deterministic release verification passed |
-| Phase 12 | In Progress | P12-01 through P12-08 are implemented; P12-09 ECS proof and P12-10 certification remain |
-| Phase 13 | Not Started | |
+| Phase 12 | Superseded, not certified | P12-01 through P12-08 remain historical evidence; P12-09/P12-10 were replaced by ADR-031 before final certification |
+| Phase 13 | In Progress | P13-01 Wave 0 baseline, architecture, and cost guardrails in progress; AWS mutation held |
 
 ---
 
-# 26. Immediate Next Task
+# 27. Historical Execution Evidence
+
+The sections below are preserved as dated Phase 12 evidence. Any instruction
+that says ECS is canonical or says not to start Phase 13 was correct for that
+earlier execution window and is superseded by the approved 2026-11-20 Phase 13
+contract above.
 
 ## Final Repository Remediation — Completed 2026-08-22
 
@@ -1439,7 +1483,8 @@ print secret values, mutate application behavior, or start Phase 13.
 
 ### Active ECS release certification
 
-ECS/Fargate remains the canonical public architecture. The 2026-08-22 manual
+At the time of this evidence, ECS/Fargate was the canonical public
+architecture. The 2026-08-22 manual
 local deployment restored and certified the current immutable SHA for API,
 worker, and frontend. Public health, MongoDB, Redis, worker health, rollback,
 and 15-minute observation passed. Protected authenticated smoke credentials

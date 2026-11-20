@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 
 const rootDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dockerfiles = ["frontend/Dockerfile", "backend/Dockerfile"];
+const deploymentArchitecture = await readFile(
+    resolve(rootDirectory, "docs/07_DEPLOYMENT_ARCHITECTURE.md"),
+    "utf8",
+);
 const awsServicesTemplate = await readFile(
     resolve(rootDirectory, "deploy/aws/services.yml"),
     "utf8",
@@ -16,6 +20,12 @@ const workerTaskDefinition = awsServicesTemplate.match(
 const frontendTaskDefinition = awsServicesTemplate.match(
     /FrontendTaskDefinition:[\s\S]*?ApiTaskDefinition:/u,
 )?.[0];
+
+if (!deploymentArchitecture.includes("SERVERLESS_SUPERSESSION: ACTIVE")) {
+    throw new Error(
+        "The deployment architecture must declare the approved serverless supersession.",
+    );
+}
 
 if (workerTaskDefinition === undefined) {
     throw new Error("deploy/aws/services.yml must define the worker task.");
@@ -95,6 +105,7 @@ run(process.execPath, [
 
 process.stdout.write(`${JSON.stringify({
     deploymentContract: "PASS",
+    activeArchitecture: "SERVERLESS",
     dockerfiles: dockerfiles.length,
     powershellScripts: powershellScripts.length,
     shellScripts: shellScripts.length,
