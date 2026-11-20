@@ -1,6 +1,5 @@
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { readFile, readdir } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const rootDirectory = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -44,6 +43,19 @@ export function verifyCostGuardrail(profile, templateText) {
     });
 }
 
+export async function readServerlessTemplates(directory) {
+    const entries = await readdir(directory, { withFileTypes: true });
+    const templateNames = entries
+        .filter((entry) => entry.isFile() && /\.ya?ml$/u.test(entry.name))
+        .map((entry) => entry.name)
+        .sort();
+    const templates = await Promise.all(
+        templateNames.map((name) => readFile(join(directory, name), "utf8")),
+    );
+
+    return templates.join("\n");
+}
+
 function calculateMonthlyEstimate(lineItems) {
     const estimate = lineItems.reduce((total, item) => {
         return total + item.monthlyQuantity * item.unitCostUsd;
@@ -57,14 +69,12 @@ async function runCli() {
         rootDirectory,
         "deploy/aws/serverless/cost-profile.json",
     );
-    const templatePath = resolve(
+    const templateDirectory = resolve(
         rootDirectory,
-        "deploy/aws/serverless/template.yml",
+        "deploy/aws/serverless",
     );
     const profile = JSON.parse(await readFile(profilePath, "utf8"));
-    const templateText = existsSync(templatePath)
-        ? await readFile(templatePath, "utf8")
-        : "";
+    const templateText = await readServerlessTemplates(templateDirectory);
     const result = verifyCostGuardrail(profile, templateText);
 
     process.stdout.write(`${JSON.stringify({

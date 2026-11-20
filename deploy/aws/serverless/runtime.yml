@@ -1,0 +1,376 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ProxiAI scale-to-zero API and SQS worker runtime
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  ApiImageUri:
+    Type: String
+    Description: Immutable ECR image URI for the lambda-api target
+  WorkerImageUri:
+    Type: String
+    Description: Immutable ECR image URI for the lambda-worker target
+  RuntimeSecretId:
+    Type: String
+    NoEcho: true
+    Description: Name or ARN of the existing ProxiAI Secrets Manager JSON secret
+  FrontendOrigin:
+    Type: String
+    Description: Exact HTTPS origin allowed by application CORS
+  CommitSha:
+    Type: String
+    Default: unknown
+  GroqModel:
+    Type: String
+    Default: openai/gpt-oss-20b
+  BillingQueueUrl:
+    Type: String
+  AnalyticsQueueUrl:
+    Type: String
+  AnomalyQueueUrl:
+    Type: String
+  HealthQueueUrl:
+    Type: String
+  RecoveryQueueUrl:
+    Type: String
+  BillingQueueArn:
+    Type: String
+  AnalyticsQueueArn:
+    Type: String
+  AnomalyQueueArn:
+    Type: String
+  HealthQueueArn:
+    Type: String
+  RecoveryQueueArn:
+    Type: String
+
+Resources:
+  ControlStateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: proxiai-control-state
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/proxiai-serverless-api
+      RetentionInDays: 7
+
+  WorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/proxiai-serverless-worker
+      RetentionInDays: 7
+
+  ApiFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: proxiai-api-runtime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${ApiLogGroup.Arn}:*"
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt ControlStateTable.Arn
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource:
+                  - !Ref BillingQueueArn
+                  - !Ref AnalyticsQueueArn
+
+  WorkerFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: proxiai-worker-runtime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${WorkerLogGroup.Arn}:*"
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt ControlStateTable.Arn
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:ChangeMessageVisibility
+                  - sqs:GetQueueAttributes
+                Resource:
+                  - !Ref BillingQueueArn
+                  - !Ref AnalyticsQueueArn
+                  - !Ref AnomalyQueueArn
+                  - !Ref HealthQueueArn
+                  - !Ref RecoveryQueueArn
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource:
+                  - !Ref BillingQueueArn
+                  - !Ref AnalyticsQueueArn
+                  - !Ref AnomalyQueueArn
+
+  ApiFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ApiLogGroup
+    Properties:
+      FunctionName: proxiai-serverless-api
+      PackageType: Image
+      Code:
+        ImageUri: !Ref ApiImageUri
+      Role: !GetAtt ApiFunctionRole.Arn
+      MemorySize: 512
+      Timeout: 120
+      ReservedConcurrentExecutions: 2
+      Environment:
+        Variables:
+          NODE_ENV: production
+          PORT: "8080"
+          FRONTEND_ORIGIN: !Ref FrontendOrigin
+          MONGO_URI: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MONGO_URI}}"
+          CONTROL_STATE_BACKEND: dynamodb
+          ASYNC_BACKEND: sqs
+          DYNAMODB_CONTROL_STATE_TABLE: !Ref ControlStateTable
+          SQS_QUEUE_URLS_JSON: !Sub '{"billing-queue":"${BillingQueueUrl}","analytics-queue":"${AnalyticsQueueUrl}","anomaly-queue":"${AnomalyQueueUrl}","health-check-queue":"${HealthQueueUrl}","enqueue-recovery-queue":"${RecoveryQueueUrl}"}'
+          JWT_ACCESS_SECRET: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:JWT_ACCESS_SECRET}}"
+          AUTH_RATE_LIMIT_SECRET: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:AUTH_RATE_LIMIT_SECRET}}"
+          PUBLIC_ADMIN_DEMO_ENABLED: "false"
+          MESSAGE_ENCRYPTION_KEYS_JSON: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MESSAGE_ENCRYPTION_KEYS_JSON}}"
+          MESSAGE_ENCRYPTION_ACTIVE_KEY_VERSION: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MESSAGE_ENCRYPTION_ACTIVE_KEY_VERSION}}"
+          ACCESS_TOKEN_TTL_MINUTES: "15"
+          REFRESH_TOKEN_TTL_DAYS: "7"
+          CHAT_RATE_LIMIT_FREE_USER_RPM: "10"
+          CHAT_RATE_LIMIT_FREE_ORG_RPM: "60"
+          CHAT_RATE_LIMIT_PRO_USER_RPM: "30"
+          CHAT_RATE_LIMIT_PRO_ORG_RPM: "300"
+          CHAT_RATE_LIMIT_ENTERPRISE_USER_RPM: "60"
+          CHAT_RATE_LIMIT_ENTERPRISE_ORG_RPM: "1200"
+          IDEMPOTENCY_PROCESSING_TTL_SECONDS: "300"
+          IDEMPOTENCY_COMPLETED_TTL_SECONDS: "3600"
+          GROQ_API_KEY: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:GROQ_API_KEY}}"
+          GROQ_MODEL: !Ref GroqModel
+          PROVIDER_REQUEST_TIMEOUT_MS: "30000"
+          WORKER_METRICS_PORT: "9464"
+          LOG_LEVEL: info
+          COMMIT_SHA: !Ref CommitSha
+
+  WorkerFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: WorkerLogGroup
+    Properties:
+      FunctionName: proxiai-serverless-worker
+      PackageType: Image
+      Code:
+        ImageUri: !Ref WorkerImageUri
+      Role: !GetAtt WorkerFunctionRole.Arn
+      MemorySize: 512
+      Timeout: 60
+      ReservedConcurrentExecutions: 2
+      Environment:
+        Variables:
+          NODE_ENV: production
+          MONGO_URI: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MONGO_URI}}"
+          CONTROL_STATE_BACKEND: dynamodb
+          ASYNC_BACKEND: sqs
+          DYNAMODB_CONTROL_STATE_TABLE: !Ref ControlStateTable
+          SQS_QUEUE_URLS_JSON: !Sub '{"billing-queue":"${BillingQueueUrl}","analytics-queue":"${AnalyticsQueueUrl}","anomaly-queue":"${AnomalyQueueUrl}","health-check-queue":"${HealthQueueUrl}","enqueue-recovery-queue":"${RecoveryQueueUrl}"}'
+          MESSAGE_ENCRYPTION_KEYS_JSON: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MESSAGE_ENCRYPTION_KEYS_JSON}}"
+          MESSAGE_ENCRYPTION_ACTIVE_KEY_VERSION: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MESSAGE_ENCRYPTION_ACTIVE_KEY_VERSION}}"
+          GROQ_API_KEY: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:GROQ_API_KEY}}"
+          GROQ_MODEL: !Ref GroqModel
+          PROVIDER_REQUEST_TIMEOUT_MS: "30000"
+          WORKER_METRICS_PORT: "9464"
+          LOG_LEVEL: info
+          COMMIT_SHA: !Ref CommitSha
+
+  BillingEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      BatchSize: 5
+      Enabled: true
+      EventSourceArn: !Ref BillingQueueArn
+      FunctionName: !Ref WorkerFunction
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      MaximumBatchingWindowInSeconds: 1
+      ScalingConfig:
+        MaximumConcurrency: 2
+
+  AnalyticsEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      BatchSize: 5
+      Enabled: true
+      EventSourceArn: !Ref AnalyticsQueueArn
+      FunctionName: !Ref WorkerFunction
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      MaximumBatchingWindowInSeconds: 1
+      ScalingConfig:
+        MaximumConcurrency: 2
+
+  AnomalyEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      BatchSize: 5
+      Enabled: true
+      EventSourceArn: !Ref AnomalyQueueArn
+      FunctionName: !Ref WorkerFunction
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      MaximumBatchingWindowInSeconds: 1
+      ScalingConfig:
+        MaximumConcurrency: 2
+
+  HealthEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      BatchSize: 5
+      Enabled: true
+      EventSourceArn: !Ref HealthQueueArn
+      FunctionName: !Ref WorkerFunction
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      MaximumBatchingWindowInSeconds: 1
+      ScalingConfig:
+        MaximumConcurrency: 2
+
+  RecoveryEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      BatchSize: 5
+      Enabled: true
+      EventSourceArn: !Ref RecoveryQueueArn
+      FunctionName: !Ref WorkerFunction
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      MaximumBatchingWindowInSeconds: 1
+      ScalingConfig:
+        MaximumConcurrency: 2
+
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: proxiai-serverless-api
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+
+  ProxyResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref RestApi
+      ParentId: !GetAtt RestApi.RootResourceId
+      PathPart: "{proxy+}"
+
+  RootMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !GetAtt RestApi.RootResourceId
+      HttpMethod: ANY
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        ResponseTransferMode: STREAM
+        TimeoutInMillis: 120000
+        Uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2021-11-15/functions/${ApiFunction.Arn}/response-streaming-invocations"
+
+  ProxyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref RestApi
+      ResourceId: !Ref ProxyResource
+      HttpMethod: ANY
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        ResponseTransferMode: STREAM
+        TimeoutInMillis: 120000
+        Uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2021-11-15/functions/${ApiFunction.Arn}/response-streaming-invocations"
+
+  ApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ApiFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${RestApi}/*/*/*"
+
+  ApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - RootMethod
+      - ProxyMethod
+    Properties:
+      RestApiId: !Ref RestApi
+      Description: !Sub "ProxiAI API ${CommitSha}"
+
+  ApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref RestApi
+      DeploymentId: !Ref ApiDeployment
+      StageName: prod
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingBurstLimit: 10
+          ThrottlingRateLimit: 5
+
+Outputs:
+  ApiEndpoint:
+    Value: !Sub "https://${RestApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod"
+  ApiFunctionName:
+    Value: !Ref ApiFunction
+  WorkerFunctionName:
+    Value: !Ref WorkerFunction
+  ControlStateTableName:
+    Value: !Ref ControlStateTable

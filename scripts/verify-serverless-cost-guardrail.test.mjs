@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
-import { verifyCostGuardrail } from "./verify-serverless-cost-guardrail.mjs";
+import {
+    readServerlessTemplates,
+    verifyCostGuardrail,
+} from "./verify-serverless-cost-guardrail.mjs";
 
 const safeProfile = {
     region: "ap-south-1",
@@ -106,4 +112,26 @@ test("returns only safe cost metadata", () => {
     assert.equal(serialized.includes("token"), false);
     assert.equal(serialized.includes("password"), false);
     assert.equal(serialized.includes("uri"), false);
+});
+
+test("reads every YAML template in the serverless directory", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "proxiai-cost-"));
+
+    try {
+        await writeFile(join(directory, "queues.yml"), "Type: AWS::SQS::Queue");
+        await writeFile(
+            join(directory, "runtime.yaml"),
+            "Type: AWS::EC2::NatGateway",
+        );
+        await writeFile(join(directory, "notes.txt"), "ignored");
+
+        const templates = await readServerlessTemplates(directory);
+        const result = verifyCostGuardrail(safeProfile, templates);
+
+        assert.match(templates, /AWS::SQS::Queue/u);
+        assert.equal(result.safe, false);
+        assert.match(result.errors.join(" "), /NatGateway/u);
+    } finally {
+        await rm(directory, { recursive: true, force: true });
+    }
 });

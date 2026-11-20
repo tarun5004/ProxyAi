@@ -1,13 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: ProxiAI scale-to-zero SQS async infrastructure
 
-Parameters:
-  WorkerFunctionArn:
-    Type: String
-    Description: ARN of the packaged ProxiAI SQS worker Lambda
-  WorkerRoleName:
-    Type: String
-    Description: Name of the worker Lambda execution role
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
 
 Resources:
   BillingDeadLetterQueue:
@@ -23,7 +19,7 @@ Resources:
       QueueName: billing-queue
       MessageRetentionPeriod: 345600
       ReceiveMessageWaitTimeSeconds: 20
-      VisibilityTimeout: 120
+      VisibilityTimeout: 360
       SqsManagedSseEnabled: true
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt BillingDeadLetterQueue.Arn
@@ -42,7 +38,7 @@ Resources:
       QueueName: analytics-queue
       MessageRetentionPeriod: 345600
       ReceiveMessageWaitTimeSeconds: 20
-      VisibilityTimeout: 120
+      VisibilityTimeout: 360
       SqsManagedSseEnabled: true
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt AnalyticsDeadLetterQueue.Arn
@@ -61,7 +57,7 @@ Resources:
       QueueName: anomaly-queue
       MessageRetentionPeriod: 345600
       ReceiveMessageWaitTimeSeconds: 20
-      VisibilityTimeout: 120
+      VisibilityTimeout: 360
       SqsManagedSseEnabled: true
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt AnomalyDeadLetterQueue.Arn
@@ -80,7 +76,7 @@ Resources:
       QueueName: health-check-queue
       MessageRetentionPeriod: 345600
       ReceiveMessageWaitTimeSeconds: 20
-      VisibilityTimeout: 120
+      VisibilityTimeout: 360
       SqsManagedSseEnabled: true
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt HealthDeadLetterQueue.Arn
@@ -99,103 +95,11 @@ Resources:
       QueueName: enqueue-recovery-queue
       MessageRetentionPeriod: 345600
       ReceiveMessageWaitTimeSeconds: 20
-      VisibilityTimeout: 120
+      VisibilityTimeout: 360
       SqsManagedSseEnabled: true
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt RecoveryDeadLetterQueue.Arn
         maxReceiveCount: 3
-
-  WorkerQueuePolicy:
-    Type: AWS::IAM::Policy
-    Properties:
-      PolicyName: proxiai-sqs-worker
-      Roles:
-        - !Ref WorkerRoleName
-      PolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Action:
-              - sqs:ReceiveMessage
-              - sqs:DeleteMessage
-              - sqs:ChangeMessageVisibility
-              - sqs:GetQueueAttributes
-            Resource:
-              - !GetAtt BillingQueue.Arn
-              - !GetAtt AnalyticsQueue.Arn
-              - !GetAtt AnomalyQueue.Arn
-              - !GetAtt HealthQueue.Arn
-              - !GetAtt RecoveryQueue.Arn
-          - Effect: Allow
-            Action:
-              - sqs:SendMessage
-            Resource:
-              - !GetAtt AnomalyQueue.Arn
-
-  BillingEventSource:
-    Type: AWS::Lambda::EventSourceMapping
-    Properties:
-      BatchSize: 5
-      Enabled: true
-      EventSourceArn: !GetAtt BillingQueue.Arn
-      FunctionName: !Ref WorkerFunctionArn
-      FunctionResponseTypes:
-        - ReportBatchItemFailures
-      MaximumBatchingWindowInSeconds: 1
-      ScalingConfig:
-        MaximumConcurrency: 2
-
-  AnalyticsEventSource:
-    Type: AWS::Lambda::EventSourceMapping
-    Properties:
-      BatchSize: 5
-      Enabled: true
-      EventSourceArn: !GetAtt AnalyticsQueue.Arn
-      FunctionName: !Ref WorkerFunctionArn
-      FunctionResponseTypes:
-        - ReportBatchItemFailures
-      MaximumBatchingWindowInSeconds: 1
-      ScalingConfig:
-        MaximumConcurrency: 2
-
-  AnomalyEventSource:
-    Type: AWS::Lambda::EventSourceMapping
-    Properties:
-      BatchSize: 5
-      Enabled: true
-      EventSourceArn: !GetAtt AnomalyQueue.Arn
-      FunctionName: !Ref WorkerFunctionArn
-      FunctionResponseTypes:
-        - ReportBatchItemFailures
-      MaximumBatchingWindowInSeconds: 1
-      ScalingConfig:
-        MaximumConcurrency: 2
-
-  HealthEventSource:
-    Type: AWS::Lambda::EventSourceMapping
-    Properties:
-      BatchSize: 5
-      Enabled: true
-      EventSourceArn: !GetAtt HealthQueue.Arn
-      FunctionName: !Ref WorkerFunctionArn
-      FunctionResponseTypes:
-        - ReportBatchItemFailures
-      MaximumBatchingWindowInSeconds: 1
-      ScalingConfig:
-        MaximumConcurrency: 2
-
-  RecoveryEventSource:
-    Type: AWS::Lambda::EventSourceMapping
-    Properties:
-      BatchSize: 5
-      Enabled: true
-      EventSourceArn: !GetAtt RecoveryQueue.Arn
-      FunctionName: !Ref WorkerFunctionArn
-      FunctionResponseTypes:
-        - ReportBatchItemFailures
-      MaximumBatchingWindowInSeconds: 1
-      ScalingConfig:
-        MaximumConcurrency: 2
 
 Outputs:
   BillingQueueUrl:
@@ -208,3 +112,13 @@ Outputs:
     Value: !Ref HealthQueue
   RecoveryQueueUrl:
     Value: !Ref RecoveryQueue
+  BillingQueueArn:
+    Value: !GetAtt BillingQueue.Arn
+  AnalyticsQueueArn:
+    Value: !GetAtt AnalyticsQueue.Arn
+  AnomalyQueueArn:
+    Value: !GetAtt AnomalyQueue.Arn
+  HealthQueueArn:
+    Value: !GetAtt HealthQueue.Arn
+  RecoveryQueueArn:
+    Value: !GetAtt RecoveryQueue.Arn

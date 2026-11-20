@@ -41,9 +41,9 @@ and designed for very low demo traffic.
 - The existing Express server is packaged as a Lambda container image with the
   AWS Lambda Web Adapter. This preserves the tested HTTP, cookie, middleware,
   and SSE behavior instead of duplicating it in a Lambda-specific router.
-- The adapter waits for `/health/ready` before forwarding a cold-start request,
-  so protected routes do not receive traffic before MongoDB and encryption are
-  ready.
+- The adapter waits only for `/health/live`, proving that the local listener is
+  active. The existing `/health/ready` route and API readiness middleware keep
+  returning safe `503` responses until MongoDB and encryption are ready.
 - Lambda Web Functions were considered but rejected for this deployment because
   they are not currently available in the approved `ap-south-1` Region.
 - A native API Gateway event-to-Express rewrite was rejected because it would

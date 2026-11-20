@@ -74,6 +74,11 @@
       "unitCostUsd": 0.25
     },
     {
+      "name": "secrets-manager-secret",
+      "monthlyQuantity": 1,
+      "unitCostUsd": 0.4
+    },
+    {
       "name": "unmodelled-cost-contingency",
       "monthlyQuantity": 1,
       "unitCostUsd": 1
