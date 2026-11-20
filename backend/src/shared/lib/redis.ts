@@ -1,7 +1,10 @@
 import { Redis } from "ioredis";
 import type { RedisOptions } from "ioredis";
 
-import { runtimeEnv } from "../../config/runtime-env.js";
+import {
+    isRedisRuntimeRequired,
+    runtimeEnv,
+} from "../../config/runtime-env.js";
 import { logger } from "./logger.js";
 
 export const REDIS_MAX_RECONNECT_ATTEMPTS = 5;
@@ -84,12 +87,12 @@ redis.on("end", () => {
 });
 
 export function isRedisReady(): boolean {
-    return redis.status === "ready";
+    return !isRedisRuntimeRequired() || redis.status === "ready";
 }
 
 export async function connectRedis(): Promise<void> {
-    if (runtimeEnv.REDIS_URL === undefined) {
-        throw new Error("Redis is not configured for this runtime.");
+    if (!isRedisRuntimeRequired()) {
+        return;
     }
 
     if (isRedisReady()) {
@@ -129,6 +132,10 @@ export async function connectRedis(): Promise<void> {
 }
 
 export async function disconnectRedis(): Promise<void> {
+    if (!isRedisRuntimeRequired()) {
+        return;
+    }
+
     disconnectRequested = true;
 
     if (connectionPromise) {

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Queue } from "bullmq";
 
+import { runtimeEnv } from "../../config/runtime-env.js";
 import {
     connectManagedQueue,
     createManagedQueue,
@@ -36,10 +37,18 @@ export function getProviderHealthQueue(): ProviderHealthQueue {
 }
 
 export async function connectProviderHealthQueue(): Promise<void> {
+    if (runtimeEnv.ASYNC_BACKEND === "sqs") {
+        return;
+    }
+
     await connectManagedQueue(getProviderHealthQueue());
 }
 
 export async function scheduleProviderHealthChecks(): Promise<void> {
+    if (runtimeEnv.ASYNC_BACKEND === "sqs") {
+        return;
+    }
+
     const queue = getProviderHealthQueue();
 
     try {

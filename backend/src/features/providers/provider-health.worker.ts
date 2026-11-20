@@ -1,11 +1,11 @@
 import {
     createManagedWorker,
     type ManagedWorker,
-    type SafeWorkerJobContext,
 } from "../../shared/async/bullmq.js";
 import {
     parseProviderHealthCheckJob,
     type ProviderHealthCheckJob,
+    type SafeWorkerJobContext,
 } from "../../shared/async/job-contract.js";
 import { logger } from "../../shared/lib/logger.js";
 import type { ProviderAdapter } from "./provider-adapter.js";

@@ -103,7 +103,7 @@ test("SQS and DynamoDB runtime does not require Redis", () => {
         AWS_REGION: "ap-south-1",
         CONTROL_STATE_BACKEND: "dynamodb",
         DYNAMODB_CONTROL_STATE_TABLE: "proxiai-control-state",
-        REDIS_URL: undefined,
+        REDIS_URL: "",
         SQS_QUEUE_URLS_JSON: JSON.stringify({
             "analytics-queue": "https://sqs.ap-south-1.amazonaws.com/123/analytics",
             "anomaly-queue": "https://sqs.ap-south-1.amazonaws.com/123/anomaly",
@@ -115,6 +115,45 @@ test("SQS and DynamoDB runtime does not require Redis", () => {
 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(JSON.parse(result.stdout).asyncBackend, "sqs");
+});
+
+test("SQS and DynamoDB runtime skips Redis network connection", () => {
+    const environment = {
+        ...validEnvironment,
+        ASYNC_BACKEND: "sqs",
+        AWS_REGION: "ap-south-1",
+        CONTROL_STATE_BACKEND: "dynamodb",
+        DYNAMODB_CONTROL_STATE_TABLE: "proxiai-control-state",
+        REDIS_URL: "",
+        SQS_QUEUE_URLS_JSON: JSON.stringify({
+            "analytics-queue": "https://sqs.ap-south-1.amazonaws.com/123/analytics",
+            "anomaly-queue": "https://sqs.ap-south-1.amazonaws.com/123/anomaly",
+            "billing-queue": "https://sqs.ap-south-1.amazonaws.com/123/billing",
+            "enqueue-recovery-queue": "https://sqs.ap-south-1.amazonaws.com/123/recovery",
+            "health-check-queue": "https://sqs.ap-south-1.amazonaws.com/123/health",
+        }),
+    };
+    const result = spawnSync(
+        process.execPath,
+        [
+            "--input-type=module",
+            "--eval",
+            `
+                const { connectRedis, isRedisReady } =
+                    await import("./dist/shared/lib/redis.js");
+                await connectRedis();
+                process.stdout.write(String(isRedisReady()));
+            `,
+        ],
+        {
+            cwd: process.cwd(),
+            encoding: "utf8",
+            env: environment,
+        },
+    );
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, "true");
 });
 
 test("SQS runtime requires queue URLs and an AWS region", () => {

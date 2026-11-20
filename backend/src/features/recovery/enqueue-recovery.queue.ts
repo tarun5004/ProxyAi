@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Queue } from "bullmq";
 
+import { runtimeEnv } from "../../config/runtime-env.js";
 import {
     connectManagedQueue,
     createManagedQueue,
@@ -36,10 +37,18 @@ export function getEnqueueRecoveryQueue(): EnqueueRecoveryQueue {
 }
 
 export async function connectEnqueueRecoveryQueue(): Promise<void> {
+    if (runtimeEnv.ASYNC_BACKEND === "sqs") {
+        return;
+    }
+
     await connectManagedQueue(getEnqueueRecoveryQueue());
 }
 
 export async function scheduleEnqueueRecoveryScans(): Promise<void> {
+    if (runtimeEnv.ASYNC_BACKEND === "sqs") {
+        return;
+    }
+
     schedulePromise ??= initializeEnqueueRecoverySchedule();
 
     try {

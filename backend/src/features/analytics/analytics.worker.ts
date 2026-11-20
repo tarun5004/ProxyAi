@@ -1,14 +1,14 @@
-import { UnrecoverableError } from "bullmq";
 import {
     createManagedWorker,
     type ManagedWorker,
-    type SafeWorkerJobContext,
 } from "../../shared/async/bullmq.js";
 import {
     ASYNC_JOB_SCHEMA_VERSION,
     parseAnalyticsRequestOutcomeJob,
+    TerminalAsyncJobError,
     USAGE_UPDATED_JOB_TYPE,
     type AnalyticsRequestOutcomeJob,
+    type SafeWorkerJobContext,
 } from "../../shared/async/job-contract.js";
 import { logger } from "../../shared/lib/logger.js";
 import { enqueueUsageUpdatedJob } from "../anomaly/anomaly.queue.js";
@@ -107,7 +107,7 @@ export async function processAnalyticsRequestOutcomeJob(
                 )
             )
         ) {
-            throw new UnrecoverableError(
+            throw new TerminalAsyncJobError(
                 "Authoritative request outcome is unavailable.",
             );
         }
@@ -171,7 +171,7 @@ export async function processAnalyticsRequestOutcomeJob(
         logger.warn(
             {
                 attemptsMade: context.attemptsMade,
-                errorCategory: error instanceof UnrecoverableError
+                errorCategory: error instanceof TerminalAsyncJobError
                     ? "TERMINAL"
                     : "TRANSIENT",
                 event: "analytics.job.processing_failed",
@@ -182,7 +182,7 @@ export async function processAnalyticsRequestOutcomeJob(
             "Analytics job processing failed",
         );
 
-        if (error instanceof UnrecoverableError) {
+        if (error instanceof TerminalAsyncJobError) {
             throw error;
         }
 

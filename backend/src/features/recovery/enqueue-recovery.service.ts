@@ -1,10 +1,7 @@
-import type { JobState } from "bullmq";
-
+import { runtimeEnv } from "../../config/runtime-env.js";
 import {
-    BULLMQ_BACKOFF_DELAY_MS,
-    BULLMQ_JOB_ATTEMPTS,
-} from "../../shared/async/bullmq.js";
-import {
+    ASYNC_BACKOFF_DELAY_MS,
+    ASYNC_JOB_ATTEMPTS,
     ASYNC_JOB_SCHEMA_VERSION,
     REQUEST_BLOCKED_JOB_TYPE,
     REQUEST_COMPLETED_JOB_TYPE,
@@ -34,7 +31,15 @@ import type {
 const RECOVERY_BATCH_SIZE = 100;
 const CLAIM_WINDOW_MS = 60_000;
 
-type RecoveryQueueJobState = JobState | "missing";
+type RecoveryQueueJobState =
+    | "active"
+    | "completed"
+    | "delayed"
+    | "failed"
+    | "missing"
+    | "prioritized"
+    | "waiting"
+    | "waiting-children";
 
 export interface EnqueueRecoveryScanResult {
     readonly discovered: number;
@@ -242,7 +247,7 @@ async function recoverRecord(
 
         return "ENQUEUED";
     } catch {
-        if (claimed.attemptCount >= BULLMQ_JOB_ATTEMPTS) {
+        if (claimed.attemptCount >= ASYNC_JOB_ATTEMPTS) {
             await dependencies.repository.markFailed(
                 scope,
                 now,
@@ -291,6 +296,10 @@ function expectedRecoveryScopes(
 async function readExistingQueueJobState(
     record: Readonly<EnqueueRecoveryRecord>,
 ): Promise<RecoveryQueueJobState> {
+    if (runtimeEnv.ASYNC_BACKEND === "sqs") {
+        return record.state === "ENQUEUED" ? "active" : "missing";
+    }
+
     const job = record.queueName === "billing-queue"
         ? await getBillingQueue().getJob(createBillingJobId(record.requestId))
         : await getAnalyticsQueue().getJob(
@@ -370,7 +379,7 @@ function hasCompleteUsage(source: Readonly<RecoveryRequestSource>): source is
 }
 
 function recoveryBackoffMs(attemptCount: number): number {
-    return BULLMQ_BACKOFF_DELAY_MS * (2 ** Math.max(0, attemptCount - 1));
+    return ASYNC_BACKOFF_DELAY_MS * (2 ** Math.max(0, attemptCount - 1));
 }
 
 function nextCheckAt(now: Date): Date {

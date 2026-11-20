@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Logger } from "pino";
 
 import {
     ENABLED_PRODUCTION_PROVIDER_IDS,
@@ -6,6 +7,8 @@ import {
 } from "../../features/providers/provider.types.js";
 
 export const ASYNC_JOB_SCHEMA_VERSION = 1 as const;
+export const ASYNC_JOB_ATTEMPTS = 3;
+export const ASYNC_BACKOFF_DELAY_MS = 1_000;
 export const REQUEST_COMPLETED_JOB_TYPE = "request.completed" as const;
 export const REQUEST_BLOCKED_JOB_TYPE = "request.blocked" as const;
 export const USAGE_UPDATED_JOB_TYPE = "usage.updated" as const;
@@ -143,6 +146,20 @@ export class InvalidAsyncJobPayloadError extends Error {
         super("Async job payload validation failed.");
         this.name = "InvalidAsyncJobPayloadError";
     }
+}
+
+export class TerminalAsyncJobError extends Error {
+    public constructor(message: string) {
+        super(message);
+        this.name = "TerminalAsyncJobError";
+    }
+}
+
+export interface SafeWorkerJobContext {
+    readonly requestId: string;
+    readonly jobId: string;
+    readonly attemptsMade: number;
+    readonly log: Logger;
 }
 
 export function parseRequestCompletedJob(

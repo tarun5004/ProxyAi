@@ -1,11 +1,11 @@
 import {
     createManagedWorker,
     type ManagedWorker,
-    type SafeWorkerJobContext,
 } from "../../shared/async/bullmq.js";
 import {
     parseAsyncEnqueueRecoveryScanJob,
     type AsyncEnqueueRecoveryScanJob,
+    type SafeWorkerJobContext,
 } from "../../shared/async/job-contract.js";
 import { logger } from "../../shared/lib/logger.js";
 import { ENQUEUE_RECOVERY_QUEUE_NAME } from

@@ -31,6 +31,10 @@ export async function connectApiAsyncInfrastructure(): Promise<void> {
 }
 
 export async function startWorkerAsyncInfrastructure(): Promise<void> {
+    if (runtimeEnv.ASYNC_BACKEND === "sqs") {
+        throw new Error("Dedicated workers are disabled in SQS mode.");
+    }
+
     await Promise.all([
         connectBillingQueue(),
         connectAnalyticsQueue(),
@@ -50,3 +54,4 @@ export async function startWorkerAsyncInfrastructure(): Promise<void> {
         startEnqueueRecoveryWorker(),
     ]);
 }
+import { runtimeEnv } from "../../config/runtime-env.js";

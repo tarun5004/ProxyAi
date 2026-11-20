@@ -21,7 +21,12 @@ export const runtimeEnvSchema = z.object({
         .enum(["fatal", "error", "warn", "info", "debug", "trace"])
         .default("info"),
     MONGO_URI: z.string().trim().min(1),
-    REDIS_URL: z.string().trim().min(1).optional(),
+    REDIS_URL: z.preprocess(
+        (value) => typeof value === "string" && value.trim() === ""
+            ? undefined
+            : value,
+        z.string().trim().min(1).optional(),
+    ),
     CONTROL_STATE_BACKEND: z
         .enum(["redis", "dynamodb"])
         .default("redis"),
@@ -55,8 +60,7 @@ export const runtimeEnvSchema = z.object({
         z.string().trim().min(1).optional(),
     ),
 }).superRefine((value, context) => {
-    const redisRequired = value.CONTROL_STATE_BACKEND === "redis"
-        || value.ASYNC_BACKEND === "bullmq";
+    const redisRequired = isRedisRuntimeRequired(value);
 
     if (redisRequired && value.REDIS_URL === undefined) {
         context.addIssue({
@@ -103,6 +107,14 @@ export const runtimeEnvSchema = z.object({
 
 export type SqsQueueName = (typeof SQS_QUEUE_NAMES)[number];
 export type SqsQueueUrls = Readonly<Record<SqsQueueName, string>>;
+
+export function isRedisRuntimeRequired(value: Readonly<{
+    readonly CONTROL_STATE_BACKEND: "redis" | "dynamodb";
+    readonly ASYNC_BACKEND: "bullmq" | "sqs";
+}> = runtimeEnv): boolean {
+    return value.CONTROL_STATE_BACKEND === "redis"
+        || value.ASYNC_BACKEND === "bullmq";
+}
 
 export function parseSqsQueueUrls(value: string | undefined):
 SqsQueueUrls | undefined {

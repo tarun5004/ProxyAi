@@ -7,8 +7,6 @@ import type {
     Job,
     Processor,
 } from "bullmq";
-import type { Logger } from "pino";
-
 import {
     closeRedisClient,
     createRedisClient,
@@ -19,14 +17,20 @@ import {
     APPROVED_METRIC_LABEL_VALUES,
     metrics,
 } from "../observability/metrics.js";
-import { InvalidAsyncJobPayloadError } from "./job-contract.js";
+import {
+    ASYNC_BACKOFF_DELAY_MS,
+    ASYNC_JOB_ATTEMPTS,
+    InvalidAsyncJobPayloadError,
+    TerminalAsyncJobError,
+    type SafeWorkerJobContext,
+} from "./job-contract.js";
 import {
     createWorkerHeartbeat,
     type WorkerHealthState,
 } from "./worker-heartbeat.js";
 
-export const BULLMQ_JOB_ATTEMPTS = 3;
-export const BULLMQ_BACKOFF_DELAY_MS = 1_000;
+export const BULLMQ_JOB_ATTEMPTS = ASYNC_JOB_ATTEMPTS;
+export const BULLMQ_BACKOFF_DELAY_MS = ASYNC_BACKOFF_DELAY_MS;
 export const BULLMQ_COMPLETED_RETENTION_COUNT = 100;
 export const BULLMQ_FAILED_RETENTION_COUNT = 500;
 export const WORKER_HEARTBEAT_INTERVAL_MS = 30_000;
@@ -57,13 +61,6 @@ const WORKER_BY_QUEUE: Readonly<Record<ApprovedQueueName, ApprovedWorkerName>> =
 (metrics.queueDepth as unknown as {
     collect?: () => Promise<void>;
 }).collect = collectQueueDepthMetrics;
-
-export interface SafeWorkerJobContext {
-    readonly requestId: string;
-    readonly jobId: string;
-    readonly attemptsMade: number;
-    readonly log: Logger;
-}
 
 export interface ManagedWorker {
     start(): Promise<void>;
@@ -293,13 +290,17 @@ export function createManagedWorker<
             jobContext.log.warn(
                 {
                     attemptsMade: job.attemptsMade,
-                    errorCode: error instanceof UnrecoverableError
+                    errorCode: isTerminalAsyncError(error)
                         ? "ASYNC_JOB_TERMINAL_FAILURE"
                         : "ASYNC_JOB_PROCESSING_FAILED",
                     event: "queue.job.processing_failed",
                 },
                 "BullMQ job processing failed",
             );
+            if (error instanceof TerminalAsyncJobError) {
+                throw new UnrecoverableError(error.message);
+            }
+
             throw error;
         }
     };
@@ -466,7 +467,7 @@ function observeQueueFailure(
     startedAt: bigint,
 ): void {
     const attempts = job.opts.attempts ?? 1;
-    const willRetry = !(error instanceof UnrecoverableError)
+    const willRetry = !isTerminalAsyncError(error)
         && job.attemptsMade + 1 < attempts;
 
     observeQueueAttempt(
@@ -475,6 +476,11 @@ function observeQueueFailure(
         willRetry ? "retryable_failure" : "terminal_failure",
         startedAt,
     );
+}
+
+function isTerminalAsyncError(error: unknown): boolean {
+    return error instanceof UnrecoverableError
+        || error instanceof TerminalAsyncJobError;
 }
 
 function observeQueueAttempt(

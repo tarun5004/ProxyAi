@@ -12,6 +12,11 @@ import {
     type RequestCompletedJob,
 } from "../../shared/async/job-contract.js";
 import { logger } from "../../shared/lib/logger.js";
+import { runtimeEnv } from "../../config/runtime-env.js";
+import {
+    publishSqsJob,
+    type AsyncJobReceipt,
+} from "../../shared/async/sqs.js";
 
 export const BILLING_QUEUE_NAME = "billing-queue";
 
@@ -34,25 +39,44 @@ export function getBillingQueue(): BillingQueue {
 }
 
 export async function connectBillingQueue(): Promise<void> {
+    if (runtimeEnv.ASYNC_BACKEND === "sqs") {
+        return;
+    }
+
     await connectManagedQueue(getBillingQueue());
 }
 
 export async function enqueueRequestCompletedJob(
     input: unknown,
+    dependencies: {
+        readonly backend: "bullmq" | "sqs";
+        readonly publish: typeof publishSqsJob;
+    } = {
+        backend: runtimeEnv.ASYNC_BACKEND,
+        publish: publishSqsJob,
+    },
 ): Promise<Job<
     RequestCompletedJob,
     void,
     typeof REQUEST_COMPLETED_JOB_TYPE
->> {
+> | AsyncJobReceipt> {
     const payload = parseRequestCompletedJob(input);
-    const queue = getBillingQueue();
+    const jobId = createBillingJobId(payload.requestId);
 
     try {
-        const job = await queue.add(
+        if (dependencies.backend === "sqs") {
+            return await dependencies.publish(
+                BILLING_QUEUE_NAME,
+                jobId,
+                payload,
+            );
+        }
+
+        const job = await getBillingQueue().add(
             REQUEST_COMPLETED_JOB_TYPE,
             payload,
             {
-                jobId: createBillingJobId(payload.requestId),
+                jobId,
             },
         );
 
@@ -61,15 +85,15 @@ export async function enqueueRequestCompletedJob(
     } catch {
         logger.error(
             {
-                errorCode: "BULLMQ_ENQUEUE_FAILED",
+                errorCode: "ASYNC_ENQUEUE_FAILED",
                 event: "queue.job.enqueue_failed",
                 queue: BILLING_QUEUE_NAME,
                 requestId: payload.requestId,
             },
-            "BullMQ job enqueue failed",
+            "Async job enqueue failed",
         );
 
-        throw new Error("BullMQ job enqueue failed.");
+        throw new Error("Async job enqueue failed.");
     }
 }
 

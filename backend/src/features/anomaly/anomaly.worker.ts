@@ -1,12 +1,11 @@
-import { UnrecoverableError } from "bullmq";
-
 import {
     createManagedWorker,
     type ManagedWorker,
-    type SafeWorkerJobContext,
 } from "../../shared/async/bullmq.js";
 import {
     parseUsageUpdatedJob,
+    TerminalAsyncJobError,
+    type SafeWorkerJobContext,
     type UsageUpdatedJob,
 } from "../../shared/async/job-contract.js";
 import { logger } from "../../shared/lib/logger.js";
@@ -75,7 +74,7 @@ export async function processUsageUpdatedAnomalyJob(
             await dependencies.repository.getFeatureState(job.orgId);
 
         if (featureEnabled === null) {
-            throw new UnrecoverableError(
+            throw new TerminalAsyncJobError(
                 "Trusted organisation state is unavailable.",
             );
         }
@@ -91,7 +90,7 @@ export async function processUsageUpdatedAnomalyJob(
         });
 
         if (currentUsage === null) {
-            throw new UnrecoverableError(
+            throw new TerminalAsyncJobError(
                 "Current analytics aggregate is unavailable.",
             );
         }
@@ -165,7 +164,7 @@ export async function processUsageUpdatedAnomalyJob(
         logger.warn(
             {
                 attemptsMade: context.attemptsMade,
-                errorCategory: error instanceof UnrecoverableError
+                errorCategory: error instanceof TerminalAsyncJobError
                     ? "TERMINAL"
                     : "TRANSIENT",
                 event: "anomaly.job.processing_failed",
@@ -177,7 +176,7 @@ export async function processUsageUpdatedAnomalyJob(
             "Anomaly job processing failed",
         );
 
-        if (error instanceof UnrecoverableError) {
+        if (error instanceof TerminalAsyncJobError) {
             throw error;
         }
 

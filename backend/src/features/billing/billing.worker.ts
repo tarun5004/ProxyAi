@@ -1,13 +1,12 @@
-import { UnrecoverableError } from "bullmq";
-
 import {
     createManagedWorker,
     type ManagedWorker,
-    type SafeWorkerJobContext,
 } from "../../shared/async/bullmq.js";
 import {
     parseRequestCompletedJob,
+    TerminalAsyncJobError,
     type RequestCompletedJob,
+    type SafeWorkerJobContext,
 } from "../../shared/async/job-contract.js";
 import { logger } from "../../shared/lib/logger.js";
 import {
@@ -102,7 +101,7 @@ export async function processRequestCompletedBillingJob(
         );
 
         if (requestUsage === null) {
-            throw new UnrecoverableError(
+            throw new TerminalAsyncJobError(
                 "Authoritative request usage record is unavailable.",
             );
         }
@@ -142,7 +141,7 @@ export async function processRequestCompletedBillingJob(
         logger.warn(
             {
                 attemptsMade: context.attemptsMade,
-                errorCategory: error instanceof UnrecoverableError
+                errorCategory: error instanceof TerminalAsyncJobError
                     ? "TERMINAL"
                     : "TRANSIENT",
                 event: "billing.job.processing_failed",
@@ -153,7 +152,7 @@ export async function processRequestCompletedBillingJob(
             "Billing job processing failed",
         );
 
-        if (error instanceof UnrecoverableError) {
+        if (error instanceof TerminalAsyncJobError) {
             throw error;
         }
 
