@@ -39,6 +39,7 @@ const [
         ACCESS_TOKEN_TYPE,
         createAccessToken,
     },
+    { createChatControlService },
     { UserModel },
 ] = await Promise.all([
     import("../dist/shared/errors/app-error.js"),
@@ -46,6 +47,7 @@ const [
     import("../dist/features/auth/login.schema.js"),
     import("../dist/features/auth/refresh-token.service.js"),
     import("../dist/features/auth/token.service.js"),
+    import("../dist/features/chat/chat-control.service.js"),
     import("../dist/features/users/user.model.js"),
 ]);
 
@@ -250,12 +252,12 @@ test("rate-limit keys are deterministic, opaque, and separated by dimension", ()
 test("rate limiter permits ten attempts and rejects the eleventh", async () => {
     const counts = new Map();
     const store = {
-        async evaluate(_script, key, windowMs) {
+        async increment(key, windowMs) {
             assert.equal(windowMs, LOGIN_RATE_LIMIT_WINDOW_MS);
             const count = (counts.get(key) ?? 0) + 1;
             counts.set(key, count);
 
-            return [count, windowMs];
+            return { count, retryAfterMs: windowMs };
         },
     };
     const limiter = createLoginRateLimiter(store);
@@ -281,10 +283,10 @@ test("rate limiter permits ten attempts and rejects the eleventh", async () => {
     );
 });
 
-test("rate limiter fails closed when Redis evaluation is unavailable", async () => {
+test("rate limiter fails closed when control state is unavailable", async () => {
     const limiter = createLoginRateLimiter({
-        async evaluate() {
-            throw new Error("SENTINEL_REDIS_FAILURE");
+        async increment() {
+            throw new Error("SENTINEL_CONTROL_STATE_FAILURE");
         },
     });
 
@@ -299,10 +301,30 @@ test("rate limiter fails closed when Redis evaluation is unavailable", async () 
             assert.equal(error.statusCode, 503);
             assert.equal(error.code, "DEPENDENCY_UNAVAILABLE");
             assert.equal(
-                String(error).includes("SENTINEL_REDIS_FAILURE"),
+                String(error).includes("SENTINEL_CONTROL_STATE_FAILURE"),
                 false,
             );
             return true;
         },
     );
+});
+
+test("chat rate limiter evaluates both user and organisation scopes", async () => {
+    const observedKeys = [];
+    const limiter = createChatControlService({
+        async increment(key, windowMs) {
+            observedKeys.push(key);
+            return { count: 1, retryAfterMs: windowMs };
+        },
+    });
+
+    await limiter.consumeRateLimit({
+        orgId: randomUUID(),
+        userId: randomUUID(),
+        plan: "FREE",
+    });
+
+    assert.equal(observedKeys.length, 2);
+    assert.match(observedKeys[0], /^chat:rate-user:[0-9a-f]{64}$/);
+    assert.match(observedKeys[1], /^chat:rate-organisation:[0-9a-f]{64}$/);
 });

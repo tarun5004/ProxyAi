@@ -16,6 +16,10 @@ const [{ AppError }, idempotencyModule] = await Promise.all([
     import("../dist/shared/idempotency/idempotency.service.js"),
 ]);
 
+const rateLimitModule = await import(
+    "../dist/shared/control-state/rate-limit.store.js"
+).catch(() => ({}));
+
 const {
     createDynamoDbIdempotencyStore,
     createIdempotencyRequestFingerprint,
@@ -24,6 +28,44 @@ const {
 
 const NOW_MS = Date.parse("2026-11-20T10:00:00.000Z");
 const NOW_SECONDS = Math.floor(NOW_MS / 1_000);
+
+test("DynamoDB rate limit increments an active window", async () => {
+    const client = createFakeDynamoClient();
+    const store = rateLimitModule.createDynamoDbRateLimitStore(
+        client,
+        "proxiai-control-state",
+        () => NOW_MS,
+    );
+
+    const first = await store.increment("rate:test", 60_000);
+    const second = await store.increment("rate:test", 60_000);
+
+    assert.deepEqual(first, { count: 1, retryAfterMs: 60_000 });
+    assert.deepEqual(second, { count: 2, retryAfterMs: 60_000 });
+    assert.deepEqual(client.items(), [{
+        pk: "rate:test",
+        recordType: "RATE_LIMIT",
+        count: 2,
+        windowEndsAtMs: NOW_MS + 60_000,
+        expiresAt: NOW_SECONDS + 60,
+    }]);
+});
+
+test("DynamoDB rate limit resets an expired physical item", async () => {
+    const client = createFakeDynamoClient();
+    const store = rateLimitModule.createDynamoDbRateLimitStore(
+        client,
+        "proxiai-control-state",
+        () => NOW_MS,
+    );
+
+    await store.increment("rate:test", 60_000);
+    client.expireAll(NOW_SECONDS - 1);
+
+    const reset = await store.increment("rate:test", 60_000);
+
+    assert.deepEqual(reset, { count: 1, retryAfterMs: 60_000 });
+});
 
 test("DynamoDB idempotency admits one winner and completes with canonical TTLs", async () => {
     const client = createFakeDynamoClient();
@@ -225,6 +267,28 @@ function createFakeDynamoClient({ failure } = {}) {
             }
 
             if (commandName === "UpdateCommand") {
+                if (input.UpdateExpression.includes("#count")) {
+                    if (
+                        current !== undefined
+                        && current.expiresAt <= values[":now"]
+                    ) {
+                        throw conditionalCheckFailed();
+                    }
+
+                    const updated = current ?? {
+                        pk: key,
+                        recordType: values[":recordType"],
+                    };
+
+                    updated.count = (updated.count ?? values[":zero"])
+                        + values[":one"];
+                    updated.windowEndsAtMs ??= values[":windowEndsAtMs"];
+                    updated.expiresAt ??= values[":expiresAt"];
+                    records.set(key, updated);
+
+                    return { Attributes: structuredClone(updated) };
+                }
+
                 if (
                     current?.record?.status !== "PROCESSING"
                     || current.record.requestId !== values[":requestId"]

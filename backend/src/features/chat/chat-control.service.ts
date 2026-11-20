@@ -1,10 +1,11 @@
 import { createHmac } from "node:crypto";
 
-import { z } from "zod";
-
 import { env } from "../../config/env.js";
+import {
+    rateLimitStore,
+    type RateLimitStore,
+} from "../../shared/control-state/rate-limit.store.js";
 import { AppError } from "../../shared/errors/app-error.js";
-import { redis } from "../../shared/lib/redis.js";
 import type { OrganisationPlan } from "../organisations/organisation.types.js";
 
 export const CHAT_RATE_LIMIT_WINDOW_MS = 60 * 1_000;
@@ -33,38 +34,6 @@ const controlSecret = Buffer.from(
     env.AUTH_RATE_LIMIT_SECRET,
     "base64url",
 );
-const rateResultSchema = z.tuple([
-    z.coerce.number().int().min(1),
-    z.coerce.number().int(),
-    z.coerce.number().int().min(1),
-    z.coerce.number().int(),
-]);
-
-const RATE_SCRIPT = `
-local userCount = redis.call("INCR", KEYS[1])
-if userCount == 1 then
-    redis.call("PEXPIRE", KEYS[1], ARGV[1])
-end
-local orgCount = redis.call("INCR", KEYS[2])
-if orgCount == 1 then
-    redis.call("PEXPIRE", KEYS[2], ARGV[1])
-end
-return {
-    userCount,
-    redis.call("PTTL", KEYS[1]),
-    orgCount,
-    redis.call("PTTL", KEYS[2])
-}
-`;
-
-export interface ChatControlStore {
-    evaluate(
-        script: string,
-        keys: readonly string[],
-        arguments_: ReadonlyArray<string | number>,
-    ): Promise<unknown>;
-}
-
 export interface ChatControlService {
     consumeRateLimit(input: {
         orgId: string;
@@ -73,19 +42,8 @@ export interface ChatControlService {
     }): Promise<void>;
 }
 
-const redisChatControlStore: ChatControlStore = {
-    evaluate(script, keys, arguments_) {
-        return redis.eval(
-            script,
-            keys.length,
-            ...keys,
-            ...arguments_,
-        );
-    },
-};
-
 export function createChatControlService(
-    store: ChatControlStore = redisChatControlStore,
+    store: RateLimitStore = rateLimitStore,
 ): ChatControlService {
     return {
         async consumeRateLimit(input) {
@@ -99,26 +57,27 @@ export function createChatControlService(
                 "rate-organisation",
                 input.orgId,
             );
-            let result: [number, number, number, number];
+            let userResult: Awaited<ReturnType<RateLimitStore["increment"]>>;
+            let organisationResult: Awaited<ReturnType<RateLimitStore["increment"]>>;
 
             try {
-                result = rateResultSchema.parse(
-                    await store.evaluate(
-                        RATE_SCRIPT,
-                        [userKey, organisationKey],
-                        [CHAT_RATE_LIMIT_WINDOW_MS],
+                [userResult, organisationResult] = await Promise.all([
+                    store.increment(userKey, CHAT_RATE_LIMIT_WINDOW_MS),
+                    store.increment(
+                        organisationKey,
+                        CHAT_RATE_LIMIT_WINDOW_MS,
                     ),
-                );
+                ]);
             } catch {
                 throw dependencyUnavailable();
             }
 
-            const [userCount, userTtl, organisationCount, organisationTtl] =
-                result;
             const retryTtl = Math.max(
-                userCount > limits.userRpm ? userTtl : 0,
-                organisationCount > limits.organisationRpm
-                    ? organisationTtl
+                userResult.count > limits.userRpm
+                    ? userResult.retryAfterMs
+                    : 0,
+                organisationResult.count > limits.organisationRpm
+                    ? organisationResult.retryAfterMs
                     : 0,
             );
 
