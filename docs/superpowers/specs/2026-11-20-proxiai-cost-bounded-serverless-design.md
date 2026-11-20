@@ -38,6 +38,17 @@ and designed for very low demo traffic.
 - API Gateway REST API fronts a Node.js Lambda application.
 - REST API is selected because the current chat contract needs streamed/SSE
   responses and AWS response streaming support is available for REST APIs.
+- The existing Express server is packaged as a Lambda container image with the
+  AWS Lambda Web Adapter. This preserves the tested HTTP, cookie, middleware,
+  and SSE behavior instead of duplicating it in a Lambda-specific router.
+- The adapter waits for `/health/ready` before forwarding a cold-start request,
+  so protected routes do not receive traffic before MongoDB and encryption are
+  ready.
+- Lambda Web Functions were considered but rejected for this deployment because
+  they are not currently available in the approved `ap-south-1` Region.
+- A native API Gateway event-to-Express rewrite was rejected because it would
+  add custom header, cookie, disconnect, and streaming translation code without
+  improving the low-traffic demo architecture.
 - The existing security order is immutable:
   authentication -> organisation/permissions -> validation -> idempotency ->
   rate limit -> PII -> risk -> policy -> cache -> routing -> provider ->
@@ -52,6 +63,10 @@ and designed for very low demo traffic.
   health, and demo-session state with TTL and conditional writes.
 - Redis is removed only after each fail-closed Redis responsibility has a
   tested DynamoDB replacement.
+- One existing AWS Secrets Manager JSON secret supplies runtime secrets through
+  CloudFormation dynamic references. No secret value is committed or passed as
+  a plaintext stack parameter. The bounded USD 0.40 monthly secret cost is
+  included in the cost profile.
 
 ### Async Work
 
@@ -98,6 +113,19 @@ and designed for very low demo traffic.
 7. Add the bounded public demo login and knowledge assistant.
 8. Run local release gates, deploy manually with least privilege, and perform
    one controlled live AI request.
+
+## P13-04 Reference Basis
+
+- API Gateway REST response streaming:
+  <https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html>
+- Lambda response streaming:
+  <https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html>
+- AWS Lambda Web Adapter:
+  <https://github.com/aws/aws-lambda-web-adapter>
+- Lambda container images:
+  <https://docs.aws.amazon.com/lambda/latest/dg/images-create.html>
+- CloudFormation Secrets Manager references:
+  <https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-secretsmanager.html>
 
 ## Failure and Security Rules
 
