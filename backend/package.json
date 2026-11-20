@@ -28,6 +28,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1173.0",
+    "@aws-sdk/lib-dynamodb": "^3.1173.0",
     "argon2": "^0.45.1",
     "bullmq": "^6.1.2",
     "cors": "^2.8.6",

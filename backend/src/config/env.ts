@@ -16,7 +16,7 @@ const base64UrlSecretSchema = z
             && decodedValue.toString("base64url") === value;
     });
 
-const envSchema = runtimeEnvSchema.extend({
+const envSchema = runtimeEnvSchema.safeExtend({
     PORT: z.coerce.number().int().min(1).max(65_535).default(8080),
     FRONTEND_ORIGIN: z
         .string()

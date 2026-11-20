@@ -8,6 +8,11 @@ export const runtimeEnvSchema = z.object({
         .default("info"),
     MONGO_URI: z.string().trim().min(1),
     REDIS_URL: z.string().trim().min(1),
+    CONTROL_STATE_BACKEND: z
+        .enum(["redis", "dynamodb"])
+        .default("redis"),
+    AWS_REGION: z.string().trim().min(1).optional(),
+    DYNAMODB_CONTROL_STATE_TABLE: z.string().trim().min(3).optional(),
     GROQ_API_KEY: z.string().trim().min(1),
     GROQ_MODEL: z.string().trim().min(1),
     PROVIDER_REQUEST_TIMEOUT_MS: z.coerce
@@ -33,6 +38,26 @@ export const runtimeEnvSchema = z.object({
             typeof value === "string" && value.trim() === "" ? undefined : value,
         z.string().trim().min(1).optional(),
     ),
+}).superRefine((value, context) => {
+    if (value.CONTROL_STATE_BACKEND !== "dynamodb") {
+        return;
+    }
+
+    if (value.AWS_REGION === undefined) {
+        context.addIssue({
+            code: "custom",
+            path: ["AWS_REGION"],
+            message: "AWS region is required for DynamoDB control state.",
+        });
+    }
+
+    if (value.DYNAMODB_CONTROL_STATE_TABLE === undefined) {
+        context.addIssue({
+            code: "custom",
+            path: ["DYNAMODB_CONTROL_STATE_TABLE"],
+            message: "DynamoDB table is required for control state.",
+        });
+    }
 });
 
 export function parseEnvironment<Schema extends z.ZodType>(

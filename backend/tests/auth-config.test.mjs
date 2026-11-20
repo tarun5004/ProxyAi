@@ -36,6 +36,9 @@ function importEnvironment(overrides = {}) {
                 const { env } = await import("./dist/config/env.js");
                 process.stdout.write(JSON.stringify({
                     accessTokenTtlMinutes: env.ACCESS_TOKEN_TTL_MINUTES,
+                    awsRegion: env.AWS_REGION,
+                    controlStateBackend: env.CONTROL_STATE_BACKEND,
+                    controlStateTable: env.DYNAMODB_CONTROL_STATE_TABLE,
                     port: env.PORT,
                     refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
                 }));
@@ -55,6 +58,37 @@ test("authentication settings are parsed through the typed environment boundary"
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), {
         accessTokenTtlMinutes: 15,
+        controlStateBackend: "redis",
+        port: 8080,
+        refreshTokenTtlDays: 7,
+    });
+});
+
+test("DynamoDB control state requires an AWS region and table name", () => {
+    const result = importEnvironment({
+        AWS_REGION: undefined,
+        CONTROL_STATE_BACKEND: "dynamodb",
+        DYNAMODB_CONTROL_STATE_TABLE: undefined,
+    });
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /AWS_REGION/);
+    assert.match(result.stderr, /DYNAMODB_CONTROL_STATE_TABLE/);
+});
+
+test("DynamoDB control state settings are parsed through the environment boundary", () => {
+    const result = importEnvironment({
+        AWS_REGION: "ap-south-1",
+        CONTROL_STATE_BACKEND: "dynamodb",
+        DYNAMODB_CONTROL_STATE_TABLE: "proxiai-control-state",
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), {
+        accessTokenTtlMinutes: 15,
+        awsRegion: "ap-south-1",
+        controlStateBackend: "dynamodb",
+        controlStateTable: "proxiai-control-state",
         port: 8080,
         refreshTokenTtlDays: 7,
     });
