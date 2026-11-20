@@ -15,6 +15,9 @@ const [{ AppError }, idempotencyModule] = await Promise.all([
     import("../dist/shared/errors/app-error.js"),
     import("../dist/shared/idempotency/idempotency.service.js"),
 ]);
+const providerHealthModule = await import(
+    "../dist/features/providers/provider-health.store.js"
+);
 
 const rateLimitModule = await import(
     "../dist/shared/control-state/rate-limit.store.js"
@@ -28,6 +31,69 @@ const {
 
 const NOW_MS = Date.parse("2026-11-20T10:00:00.000Z");
 const NOW_SECONDS = Math.floor(NOW_MS / 1_000);
+
+test("DynamoDB provider health writes and reads bounded TTL state", async () => {
+    const client = createFakeDynamoClient();
+    const store = providerHealthModule.createDynamoDbProviderHealthStore(
+        client,
+        "proxiai-control-state",
+        () => NOW_MS,
+    );
+    const record = {
+        state: "HEALTHY",
+        checkedAt: "2026-11-20T10:00:00.000Z",
+    };
+
+    await providerHealthModule.writeProviderHealth("groq", record, store);
+
+    assert.deepEqual(client.items(), [{
+        pk: "health:groq",
+        recordType: "PROVIDER_HEALTH",
+        record,
+        expiresAt: NOW_SECONDS + 120,
+    }]);
+    assert.deepEqual(
+        await providerHealthModule.readProviderHealth("groq", store),
+        record,
+    );
+});
+
+test("DynamoDB provider health treats expired physical state as UNKNOWN", async () => {
+    const client = createFakeDynamoClient();
+    const store = providerHealthModule.createDynamoDbProviderHealthStore(
+        client,
+        "proxiai-control-state",
+        () => NOW_MS,
+    );
+
+    await providerHealthModule.writeProviderHealth("groq", {
+        state: "UNHEALTHY",
+        checkedAt: "2026-11-20T10:00:00.000Z",
+    }, store);
+    client.expireAll(NOW_SECONDS - 1);
+
+    assert.deepEqual(
+        await providerHealthModule.readProviderHealth("groq", store),
+        { state: "UNKNOWN" },
+    );
+});
+
+test("DynamoDB provider-health write failures remain visible to the worker", async () => {
+    const failure = new Error("SENTINEL_PROVIDER_HEALTH_WRITE_FAILURE");
+    const store = providerHealthModule.createDynamoDbProviderHealthStore(
+        createFakeDynamoClient({ failure }),
+        "proxiai-control-state",
+        () => NOW_MS,
+    );
+
+    await assert.rejects(
+        providerHealthModule.writeProviderHealth("groq", {
+            state: "HEALTHY",
+            checkedAt: "2026-11-20T10:00:00.000Z",
+        }, store),
+        failure,
+    );
+});
 
 test("DynamoDB rate limit increments an active window", async () => {
     const client = createFakeDynamoClient();

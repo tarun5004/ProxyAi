@@ -1,5 +1,12 @@
+import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import { GetCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 
+import { runtimeEnv } from "../../config/runtime-env.js";
+import {
+    getControlStateDocumentClient,
+    getControlStateTableName,
+} from "../../shared/lib/dynamodb.js";
 import { logger } from "../../shared/lib/logger.js";
 import { redis } from "../../shared/lib/redis.js";
 import { recordProviderHealthState } from "./provider-metrics.js";
@@ -23,20 +30,84 @@ export interface ProviderHealthRecord {
     readonly checkedAt?: string;
 }
 
-export interface ProviderHealthRedisClient {
-    get(key: string): Promise<string | null>;
-    set(
+export interface ProviderHealthStore {
+    read(key: string): Promise<unknown | null>;
+    write(
         key: string,
-        value: string,
-        expirationMode: "EX",
+        value: Required<ProviderHealthRecord>,
         ttlSeconds: number,
-    ): Promise<unknown>;
+    ): Promise<void>;
 }
 
 const storedProviderHealthSchema = z.strictObject({
     state: z.enum(PROVIDER_HEALTH_STATES),
     checkedAt: z.string().datetime(),
 });
+const dynamoProviderHealthItemSchema = z.object({
+    expiresAt: z.number().int().nonnegative(),
+    record: z.unknown(),
+});
+
+const redisProviderHealthStore: ProviderHealthStore = {
+    async read(key) {
+        const storedValue = await redis.get(key);
+
+        return storedValue === null
+            ? null
+            : JSON.parse(storedValue) as unknown;
+    },
+    async write(key, value, ttlSeconds) {
+        await redis.set(
+            key,
+            JSON.stringify(value),
+            "EX",
+            ttlSeconds,
+        );
+    },
+};
+
+export function createDynamoDbProviderHealthStore(
+    client: DynamoDBDocumentClient = getControlStateDocumentClient(),
+    tableName: string = getControlStateTableName(),
+    now: () => number = Date.now,
+): ProviderHealthStore {
+    return {
+        async read(key) {
+            const result = await client.send(new GetCommand({
+                TableName: tableName,
+                Key: { pk: key },
+                ConsistentRead: true,
+            }));
+
+            if (result.Item === undefined) {
+                return null;
+            }
+
+            const item = dynamoProviderHealthItemSchema.parse(result.Item);
+            const nowSeconds = Math.floor(now() / 1_000);
+
+            return item.expiresAt <= nowSeconds ? null : item.record;
+        },
+        async write(key, value, ttlSeconds) {
+            const nowSeconds = Math.floor(now() / 1_000);
+
+            await client.send(new PutCommand({
+                TableName: tableName,
+                Item: {
+                    pk: key,
+                    recordType: "PROVIDER_HEALTH",
+                    record: value,
+                    expiresAt: nowSeconds + ttlSeconds,
+                },
+            }));
+        },
+    };
+}
+
+const defaultProviderHealthStore =
+    runtimeEnv.CONTROL_STATE_BACKEND === "dynamodb"
+        ? createDynamoDbProviderHealthStore()
+        : redisProviderHealthStore;
 
 export function createProviderHealthKey(providerId: ProviderId): string {
     return `health:${providerId}`;
@@ -58,12 +129,11 @@ export function mapProviderHealthStatus(
 export async function writeProviderHealth(
     providerId: ProviderId,
     record: Required<ProviderHealthRecord>,
-    client: ProviderHealthRedisClient = redis,
+    store: ProviderHealthStore = defaultProviderHealthStore,
 ): Promise<void> {
-    await client.set(
+    await store.write(
         createProviderHealthKey(providerId),
-        JSON.stringify(record),
-        "EX",
+        record,
         PROVIDER_HEALTH_TTL_SECONDS,
     );
     recordProviderHealthState(providerId, record.state);
@@ -71,12 +141,12 @@ export async function writeProviderHealth(
 
 export async function readProviderHealth(
     providerId: ProviderId,
-    client: ProviderHealthRedisClient = redis,
+    store: ProviderHealthStore = defaultProviderHealthStore,
 ): Promise<ProviderHealthRecord> {
-    let storedValue: string | null;
+    let storedValue: unknown | null;
 
     try {
-        storedValue = await client.get(createProviderHealthKey(providerId));
+        storedValue = await store.read(createProviderHealthKey(providerId));
     } catch {
         logger.warn(
             {
@@ -94,9 +164,7 @@ export async function readProviderHealth(
     }
 
     try {
-        const result = storedProviderHealthSchema.safeParse(
-            JSON.parse(storedValue) as unknown,
-        );
+        const result = storedProviderHealthSchema.safeParse(storedValue);
 
         if (!result.success) {
             return projectHealthState(providerId, "UNKNOWN");

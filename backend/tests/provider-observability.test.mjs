@@ -140,12 +140,12 @@ test("circuit and provider health metrics remain bounded one-hot states", async 
     clock.now = 2_000;
     await breaker.execute("groq", async () => "healthy");
 
-    const redisClient = createRedisClient();
+    const healthStore = createProviderHealthStore();
     await writeProviderHealth("groq", {
         state: "UNHEALTHY",
         checkedAt: "2026-08-21T12:00:00.000Z",
-    }, redisClient);
-    await readProviderHealth("groq", createRedisClient(null));
+    }, healthStore);
+    await readProviderHealth("groq", createProviderHealthStore(null));
 
     assert.equal(await metricValue("proxiai_provider_circuit_state", {
         provider: "groq",
@@ -310,14 +310,12 @@ function noRetryOptions() {
     };
 }
 
-function createRedisClient(storedValue = "unused") {
+function createProviderHealthStore(storedValue = "unused") {
     return {
-        async get() {
+        async read() {
             return storedValue;
         },
-        async set() {
-            return "OK";
-        },
+        async write() {},
     };
 }
 

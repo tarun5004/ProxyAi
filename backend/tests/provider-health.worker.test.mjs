@@ -27,9 +27,9 @@ const {
 } = storeModule;
 const { processProviderHealthCheckJob } = workerModule;
 
-test("healthy provider writes HEALTHY with the approved Redis TTL", async () => {
+test("healthy provider writes HEALTHY with the approved control-state TTL", async () => {
     const writes = [];
-    const client = createRedisClient({ writes });
+    const store = createProviderHealthStore({ writes });
 
     await processProviderHealthCheckJob(
         createJob(),
@@ -38,16 +38,15 @@ test("healthy provider writes HEALTHY with the approved Redis TTL", async () => 
         createDependencies({
             status: "healthy",
             writeHealth: (providerId, record) =>
-                writeProviderHealth(providerId, record, client),
+                writeProviderHealth(providerId, record, store),
         }),
     );
 
     assert.equal(writes.length, 1);
     assert.equal(PROVIDER_HEALTH_SCHEDULE_MS, 60_000);
     assert.equal(writes[0].key, "health:groq");
-    assert.equal(writes[0].expirationMode, "EX");
     assert.equal(writes[0].ttlSeconds, PROVIDER_HEALTH_TTL_SECONDS);
-    assert.deepEqual(JSON.parse(writes[0].value), {
+    assert.deepEqual(writes[0].value, {
         state: "HEALTHY",
         checkedAt: "2026-08-19T12:00:00.000Z",
     });
@@ -79,10 +78,31 @@ test("unhealthy maps to UNHEALTHY and degraded maps to UNKNOWN", async () => {
 test("missing or expired provider-health key reads as UNKNOWN", async () => {
     const health = await readProviderHealth(
         "groq",
-        createRedisClient({ value: null }),
+        createProviderHealthStore({ value: null }),
     );
 
     assert.deepEqual(health, { state: "UNKNOWN" });
+});
+
+test("invalid or unavailable provider-health state reads as UNKNOWN", async () => {
+    const invalid = await readProviderHealth(
+        "groq",
+        createProviderHealthStore({
+            value: {
+                state: "BROKEN",
+                checkedAt: "2026-08-19T12:00:00.000Z",
+            },
+        }),
+    );
+    const unavailable = await readProviderHealth("groq", {
+        async read() {
+            throw new Error("SENTINEL_HEALTH_READ_FAILURE");
+        },
+        async write() {},
+    });
+
+    assert.deepEqual(invalid, { state: "UNKNOWN" });
+    assert.deepEqual(unavailable, { state: "UNKNOWN" });
 });
 
 test("routing skips only UNHEALTHY provider state", async () => {
@@ -152,20 +172,17 @@ function jobContext() {
     };
 }
 
-function createRedisClient({ value = null, writes = [] } = {}) {
+function createProviderHealthStore({ value = null, writes = [] } = {}) {
     return {
-        async get() {
+        async read() {
             return value;
         },
-        async set(key, storedValue, expirationMode, ttlSeconds) {
+        async write(key, storedValue, ttlSeconds) {
             writes.push({
                 key,
                 value: storedValue,
-                expirationMode,
                 ttlSeconds,
             });
-
-            return "OK";
         },
     };
 }
