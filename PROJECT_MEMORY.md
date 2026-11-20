@@ -1775,3 +1775,28 @@ current deployment prerequisite or completion gate.
   `accountPlanStatus=NOT_STARTED` despite USD 100 remaining credits and the
   console view. No AWS resources were created. Reconcile this status before
   any deployment command.
+
+## Latest Task — DynamoDB Control-State Adapters
+
+- **Runtime selection:** `CONTROL_STATE_BACKEND` keeps `redis` as the safe
+  compatibility default and enables `dynamodb` only with validated
+  `AWS_REGION` and `DYNAMODB_CONTROL_STATE_TABLE` values.
+- **Shared client:** AWS SDK v3 uses one lazy DynamoDB document client with an
+  explicit region. Importing the module performs no network request.
+- **Idempotency:** DynamoDB reservation, completion, release, request
+  fingerprint conflict handling, and stale-TTL behavior use conditional writes
+  and remain fail closed.
+- **Rate limits:** Login and chat use one semantic store. DynamoDB atomically
+  increments active windows and conditionally resets expired windows without
+  permitting a failed store to bypass enforcement.
+- **Provider health:** Redis and DynamoDB share one semantic contract. Missing,
+  expired, invalid, or unreadable DynamoDB state projects safe `UNKNOWN`
+  health; worker write failures remain visible.
+- **Compatibility boundary:** Redis startup remains temporarily required by
+  BullMQ until P13-03 replaces queue producers and consumers with SQS/Lambda.
+- **Verification (2026-11-20):** backend lint, typecheck, and build passed;
+  focused tests passed 41/41; the full backend suite passed 326/326 with a
+  disposable local Redis container; the cost guardrail passed at USD
+  1.66334/month; `git diff --check` passed.
+- **AWS boundary:** All DynamoDB tests used an in-memory command client. No AWS
+  table, queue, Lambda, or other cloud resource was created or modified.

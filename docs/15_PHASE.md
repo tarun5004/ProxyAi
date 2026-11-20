@@ -135,11 +135,11 @@ Update this block at the end of every work session.
 
 ```text
 Current Phase: Phase 13 — Cost-Bounded Serverless Re-platform
-Current Task: P13-02 — Replace Redis control state with DynamoDB adapters
-Current Status: Wave 0 complete locally; AWS deployment remains held and no resources were created
+Current Task: P13-03 — Replace BullMQ producers and consumers with SQS/Lambda
+Current Status: P13-02 complete locally; AWS deployment remains held and no resources were created
 Current Blocker: AWS console shows credits while CLI plan state remains NOT_STARTED; deployment is held until reconciled
-Last Completed Task: P13-01 — Baseline, architecture, and cost guardrails
-Last Completed Commit: test(aws): enforce serverless demo cost guardrails
+Last Completed Task: P13-02 — DynamoDB control-state adapters
+Last Completed Commit: feat(provider): add DynamoDB health state store
 ```
 
 ## Approved Feature 1 — Lightweight LLM Evaluation and Regression Suite
@@ -1390,7 +1390,7 @@ always-on worker deployment is approved for the recruiter demo.
 
 - [x] P13-01 — Recover the repository baseline and lock architecture/cost
   guardrails without AWS mutations.
-- [ ] P13-02 — Replace Redis control-state responsibilities with DynamoDB
+- [x] P13-02 — Replace Redis control-state responsibilities with DynamoDB
   on-demand adapters and fail-closed characterization tests.
 - [ ] P13-03 — Replace BullMQ producers/consumers with SQS, Lambda event-source
   mappings, DLQs, partial batch responses, and idempotent consumers.
@@ -1434,7 +1434,7 @@ always-on worker deployment is approved for the recruiter demo.
 | Phase 10 | Completed | Bounded API/worker metrics, dashboard, alerts, dedicated runbooks, redaction/cardinality gates, and private scrape boundaries verified |
 | Phase 11 | Completed | Coverage, ten security gates, isolated Mongo/Redis/BullMQ integration, Docker, and deterministic release verification passed |
 | Phase 12 | Superseded, not certified | P12-01 through P12-08 remain historical evidence; P12-09/P12-10 were replaced by ADR-031 before final certification |
-| Phase 13 | In Progress | P13-01 Wave 0 passed locally with USD 1.66334 conservative estimate; P13-02 is next and AWS mutation remains held |
+| Phase 13 | In Progress | P13-02 DynamoDB control-state adapters passed locally; P13-03 is next and AWS mutation remains held |
 
 ---
 
