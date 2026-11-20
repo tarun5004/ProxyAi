@@ -135,11 +135,11 @@ Update this block at the end of every work session.
 
 ```text
 Current Phase: Phase 13 — Cost-Bounded Serverless Re-platform
-Current Task: P13-03 — Replace BullMQ producers and consumers with SQS/Lambda
-Current Status: P13-02 complete locally; AWS deployment remains held and no resources were created
+Current Task: P13-04 — Package the Node API for Lambda
+Current Status: P13-03 complete locally; AWS deployment remains held and no resources were created
 Current Blocker: AWS console shows credits while CLI plan state remains NOT_STARTED; deployment is held until reconciled
-Last Completed Task: P13-02 — DynamoDB control-state adapters
-Last Completed Commit: feat(provider): add DynamoDB health state store
+Last Completed Task: P13-03 — SQS/Lambda async transport
+Last Completed Commit: ba83f37 feat(async): replace AWS worker queues with SQS Lambda
 ```
 
 ## Approved Feature 1 — Lightweight LLM Evaluation and Regression Suite
@@ -1392,7 +1392,7 @@ always-on worker deployment is approved for the recruiter demo.
   guardrails without AWS mutations.
 - [x] P13-02 — Replace Redis control-state responsibilities with DynamoDB
   on-demand adapters and fail-closed characterization tests.
-- [ ] P13-03 — Replace BullMQ producers/consumers with SQS, Lambda event-source
+- [x] P13-03 — Replace BullMQ producers/consumers with SQS, Lambda event-source
   mappings, DLQs, partial batch responses, and idempotent consumers.
 - [ ] P13-04 — Package the Node API for Lambda and preserve streamed chat,
   authentication, encryption, tenant isolation, and safe readiness behavior.
@@ -1434,7 +1434,7 @@ always-on worker deployment is approved for the recruiter demo.
 | Phase 10 | Completed | Bounded API/worker metrics, dashboard, alerts, dedicated runbooks, redaction/cardinality gates, and private scrape boundaries verified |
 | Phase 11 | Completed | Coverage, ten security gates, isolated Mongo/Redis/BullMQ integration, Docker, and deterministic release verification passed |
 | Phase 12 | Superseded, not certified | P12-01 through P12-08 remain historical evidence; P12-09/P12-10 were replaced by ADR-031 before final certification |
-| Phase 13 | In Progress | P13-02 DynamoDB control-state adapters passed locally; P13-03 is next and AWS mutation remains held |
+| Phase 13 | In Progress | P13-03 SQS/Lambda async transport passed locally; P13-04 is next and AWS mutation remains held |
 
 ---
 

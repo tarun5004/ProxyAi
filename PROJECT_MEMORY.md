@@ -1800,3 +1800,33 @@ current deployment prerequisite or completion gate.
   1.66334/month; `git diff --check` passed.
 - **AWS boundary:** All DynamoDB tests used an in-memory command client. No AWS
   table, queue, Lambda, or other cloud resource was created or modified.
+
+## Latest Task — SQS/Lambda Async Transport
+
+- **AWS transport:** Billing, analytics, anomaly, provider-health, and enqueue-
+  recovery jobs can use SQS Standard queues with Lambda event-source mappings,
+  dead-letter queues, bounded concurrency, and partial batch responses.
+- **Redis-free AWS runtime:** Selecting `CONTROL_STATE_BACKEND=dynamodb` and
+  `ASYNC_BACKEND=sqs` makes Redis startup optional. SQS replaces BullMQ queue
+  delivery while DynamoDB owns idempotency, rate-limit, and provider-health
+  control state.
+- **Safe retries:** Queue payloads still pass existing Zod contracts. Failed
+  records are returned individually for retry, terminal failures remain
+  explicit, and existing business ledgers preserve idempotent processing.
+- **Compatibility boundary:** BullMQ remains as the local compatibility default
+  until the Node Lambda package and local development contract are completed in
+  P13-04. The AWS-selected runtime does not connect to Redis.
+- **Least privilege:** The worker can receive only from the five ProxiAI queues
+  and can send only the anomaly follow-up job required by analytics processing.
+- **Verification (2026-11-20):** backend lint, typecheck, and build passed;
+  focused async/config/recovery tests passed 22/22; the full backend suite
+  passed 335/335 with a disposable local Redis container; the SQS template
+  contract passed 1/1; deployment contract passed; and the cost guardrail
+  passed at USD 1.66334/month.
+- **Verification limitation:** `cfn-lint` was not installed, so CloudFormation
+  validation is static only. The legacy container verifier could not run
+  because local image `proxiai-frontend:phase11` was absent; this does not
+  affect the serverless contract evidence.
+- **AWS boundary:** Publisher and consumer tests used fake clients and local
+  processors. No SQS queue, Lambda, IAM policy, or other AWS resource was
+  created or modified.
