@@ -1756,6 +1756,10 @@ current deployment prerequisite or completion gate.
   month before credits. NAT Gateway, ALB, ECS/EC2 services, ElastiCache,
   DocumentDB, OpenSearch, provisioned concurrency, and provisioned DynamoDB
   capacity are forbidden.
+- **Wave 0 estimate:** the versioned conservative profile estimates USD
+  1.66334/month without subtracting Free Tier or promotional credits. It uses
+  explicit request/GB-second assumptions plus USD 1 unmodelled contingency;
+  it is a guardrail, not an invoice guarantee.
 - **Evidence boundary:** the AWS console shows USD 100 credits, but the
   read-only CLI still reports Free Plan status `NOT_STARTED`. Wave 0 may run
   locally; AWS mutations remain blocked until the state is reconciled.

@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "region": "ap-south-1",
+  "maxEstimatedMonthlyUsd": 3,
+  "userMonthlyTargetUsd": 5,
+  "pricingBasis": "Conservative public list-price assumptions captured 2026-11-20. Free Tier and promotional credits are not subtracted.",
+  "monthlyTraffic": {
+    "applicationApiRequests": 1000,
+    "publicKnowledgeQuestions": 200,
+    "asyncWorkerInvocations": 500,
+    "dynamoReadUnits": 10000,
+    "dynamoWriteUnits": 10000,
+    "sqsRequests": 5000
+  },
+  "lineItems": [
+    {
+      "name": "api-gateway-rest-requests",
+      "monthlyQuantity": 1000,
+      "unitCostUsd": 0.0000035
+    },
+    {
+      "name": "lambda-requests",
+      "monthlyQuantity": 1700,
+      "unitCostUsd": 0.0000002
+    },
+    {
+      "name": "lambda-api-gb-seconds",
+      "monthlyQuantity": 2000,
+      "unitCostUsd": 0.0000166667
+    },
+    {
+      "name": "lambda-knowledge-gb-seconds",
+      "monthlyQuantity": 1500,
+      "unitCostUsd": 0.0000166667
+    },
+    {
+      "name": "lambda-worker-gb-seconds",
+      "monthlyQuantity": 250,
+      "unitCostUsd": 0.0000166667
+    },
+    {
+      "name": "dynamodb-read-units",
+      "monthlyQuantity": 10000,
+      "unitCostUsd": 0.00000025
+    },
+    {
+      "name": "dynamodb-write-units",
+      "monthlyQuantity": 10000,
+      "unitCostUsd": 0.00000125
+    },
+    {
+      "name": "sqs-requests",
+      "monthlyQuantity": 5000,
+      "unitCostUsd": 0.0000004
+    },
+    {
+      "name": "s3-standard-storage-gb",
+      "monthlyQuantity": 2,
+      "unitCostUsd": 0.03
+    },
+    {
+      "name": "s3-request-contingency",
+      "monthlyQuantity": 1,
+      "unitCostUsd": 0.02
+    },
+    {
+      "name": "cloudwatch-log-ingestion-gb",
+      "monthlyQuantity": 0.5,
+      "unitCostUsd": 0.5
+    },
+    {
+      "name": "cloudfront-contingency",
+      "monthlyQuantity": 1,
+      "unitCostUsd": 0.25
+    },
+    {
+      "name": "unmodelled-cost-contingency",
+      "monthlyQuantity": 1,
+      "unitCostUsd": 1
+    }
+  ],
+  "forbiddenCloudFormationResourceTypes": [
+    "AWS::EC2::NatGateway",
+    "AWS::ElasticLoadBalancingV2::LoadBalancer",
+    "AWS::ECS::Service",
+    "AWS::EC2::Instance",
+    "AWS::ElastiCache::",
+    "AWS::DocDB::",
+    "AWS::OpenSearchService::"
+  ],
+  "forbiddenTemplateProperties": [
+    "ProvisionedConcurrencyConfig",
+    "ProvisionedThroughput"
+  ]
+}
