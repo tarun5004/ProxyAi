@@ -1830,3 +1830,27 @@ current deployment prerequisite or completion gate.
 - **AWS boundary:** Publisher and consumer tests used fake clients and local
   processors. No SQS queue, Lambda, IAM policy, or other AWS resource was
   created or modified.
+
+## Latest Task — Lambda API and Worker Packaging
+
+- **API image:** The existing Express server is packaged with AWS Lambda Web
+  Adapter `1.1.0` in response-streaming mode. The adapter checks
+  `/health/live`; application readiness and protected API gating remain owned
+  by `/health/ready` and the existing fail-closed middleware.
+- **Worker image:** The SQS Lambda handler uses the AWS Node.js 22 base image.
+  Cold starts initialize encryption, MongoDB, and encryption readiness once;
+  a failed initialization remains retryable.
+- **Runtime IaC:** CloudFormation defines two scale-to-zero image Lambdas, a
+  Regional REST API streaming integration, DynamoDB on-demand TTL state, five
+  bounded SQS event mappings, seven-day logs, and least-privilege roles. No
+  NAT, ALB, provisioned concurrency, Redis, ECS, or EC2 resource is present.
+- **Cost:** One Secrets Manager secret is included. The conservative estimate
+  is USD 2.06334/month before Free Tier or credits, below the USD 3 engineering
+  ceiling and USD 5 user limit.
+- **Verification (2026-11-20):** backend lint, typecheck, build, and full unit
+  suite passed with disposable Redis; 18/18 serverless/cost contract tests,
+  deployment contract, `cfn-lint`, three Docker target builds, and worker image
+  handler inspection passed.
+- **Live boundary:** AWS CLI credentials are unavailable and CLI 2.31.3 is
+  below the 2.32.0 requirement for secure `aws login`. No AWS resource was
+  created or modified.
