@@ -204,10 +204,16 @@ test("expired pre-provider processing permits retry but started execution cannot
     await redis.del(key);
 });
 
-test("Redis failure returns canonical fail-closed error", async () => {
+test("control-state failure returns canonical fail-closed error", async () => {
     const service = createIdempotencyService({
-        async evaluate() {
-            throw new Error("SENTINEL_REDIS_FAILURE");
+        async reserve() {
+            throw new Error("SENTINEL_CONTROL_STATE_FAILURE");
+        },
+        async complete() {
+            return false;
+        },
+        async release() {
+            return false;
         },
     });
 
@@ -219,7 +225,7 @@ test("Redis failure returns canonical fail-closed error", async () => {
         (error) => error instanceof AppError
             && error.statusCode === 503
             && error.code === "IDEMPOTENCY_UNAVAILABLE"
-            && !error.message.includes("SENTINEL_REDIS_FAILURE"),
+            && !error.message.includes("SENTINEL_CONTROL_STATE_FAILURE"),
     );
 });
 

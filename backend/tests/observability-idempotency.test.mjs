@@ -24,8 +24,8 @@ beforeEach(() => {
 });
 
 test("records successful reservation, completion, and release outcomes", async () => {
-    const completed = createIdempotencyService(sequenceStore(["RESERVED", 1]));
-    const released = createIdempotencyService(sequenceStore(["RESERVED", 1]));
+    const completed = createIdempotencyService(sequenceStore(["RESERVED"]));
+    const released = createIdempotencyService(sequenceStore(["RESERVED"]));
     const completedReservation = await completed.reserve(createInput());
     const releasedReservation = await released.reserve(createInput());
 
@@ -44,24 +44,24 @@ test("records successful reservation, completion, and release outcomes", async (
 
 test("records bounded duplicate and fingerprint mismatch outcomes", async () => {
     const input = createInput();
-    const processingRecord = JSON.stringify({
+    const processingRecord = {
         status: "PROCESSING",
         requestId: randomUUID(),
         requestFingerprint: input.requestFingerprint,
         startedAt: new Date().toISOString(),
-    });
-    const completedRecord = JSON.stringify({
+    };
+    const completedRecord = {
         status: "COMPLETED",
         requestId: randomUUID(),
         requestFingerprint: input.requestFingerprint,
         completedAt: new Date().toISOString(),
-    });
-    const mismatchRecord = JSON.stringify({
+    };
+    const mismatchRecord = {
         status: "PROCESSING",
         requestId: randomUUID(),
         requestFingerprint: "f".repeat(64),
         startedAt: new Date().toISOString(),
-    });
+    };
 
     await assert.rejects(
         createIdempotencyService(sequenceStore([processingRecord])).reserve(input),
@@ -83,11 +83,17 @@ test("records bounded duplicate and fingerprint mismatch outcomes", async () => 
     assert.match(output, metricLine("reserve", "fingerprint_mismatch", 1));
 });
 
-test("records fail-closed outcomes without Redis keys or trusted identifiers", async () => {
+test("records fail-closed outcomes without store keys or trusted identifiers", async () => {
     const rawIdentifierSentinel = "SENTINEL_CLIENT_IDENTIFIER";
     const unavailable = createIdempotencyService({
-        async evaluate() {
-            throw new Error("SENTINEL_REDIS_ERROR");
+        async reserve() {
+            throw new Error("SENTINEL_CONTROL_STATE_ERROR");
+        },
+        async complete() {
+            return false;
+        },
+        async release() {
+            return false;
         },
     });
     const input = createInput({ clientRequestId: rawIdentifierSentinel });
@@ -118,7 +124,7 @@ test("records fail-closed outcomes without Redis keys or trusted identifiers", a
         ),
     );
     assert.equal(output.includes(rawIdentifierSentinel), false);
-    assert.equal(output.includes("SENTINEL_REDIS_ERROR"), false);
+    assert.equal(output.includes("SENTINEL_CONTROL_STATE_ERROR"), false);
     assert.equal(output.includes("chat:idempotency:"), false);
 });
 
@@ -142,10 +148,16 @@ function sequenceStore(results) {
     let index = 0;
 
     return {
-        async evaluate() {
+        async reserve() {
             const result = results[index];
             index += 1;
             return result;
+        },
+        async complete() {
+            return true;
+        },
+        async release() {
+            return true;
         },
     };
 }

@@ -1,9 +1,21 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import type { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import {
+    DeleteCommand,
+    GetCommand,
+    PutCommand,
+    UpdateCommand,
+} from "@aws-sdk/lib-dynamodb";
 import { z } from "zod";
 
 import { env } from "../../config/env.js";
 import { AppError } from "../errors/app-error.js";
+import {
+    getControlStateDocumentClient,
+    getControlStateTableName,
+    isConditionalCheckFailed,
+} from "../lib/dynamodb.js";
 import { redis } from "../lib/redis.js";
 import {
     APPROVED_METRIC_LABEL_VALUES,
@@ -28,6 +40,11 @@ const idempotencyRecordSchema = z.discriminatedUnion("status", [
 ]);
 
 export type IdempotencyRecord = z.infer<typeof idempotencyRecordSchema>;
+
+const storedIdempotencyItemSchema = z.object({
+    expiresAt: z.number().int().nonnegative(),
+    record: idempotencyRecordSchema,
+});
 
 const RESERVE_SCRIPT = `
 local inserted = redis.call("SET", KEYS[1], ARGV[1], "NX", "EX", ARGV[2])
@@ -69,11 +86,21 @@ return redis.call("DEL", KEYS[1])
 `;
 
 export interface IdempotencyStore {
-    evaluate(
-        script: string,
-        keys: readonly string[],
-        arguments_: ReadonlyArray<string | number>,
-    ): Promise<unknown>;
+    reserve(input: {
+        readonly key: string;
+        readonly record: IdempotencyRecord;
+        readonly ttlSeconds: number;
+    }): Promise<"RESERVED" | IdempotencyRecord>;
+    complete(input: {
+        readonly key: string;
+        readonly requestId: string;
+        readonly record: IdempotencyRecord;
+        readonly ttlSeconds: number;
+    }): Promise<boolean>;
+    release(input: {
+        readonly key: string;
+        readonly requestId: string;
+    }): Promise<boolean>;
 }
 
 export interface IdempotencyReservation {
@@ -100,20 +127,184 @@ export interface IdempotencyRequestFingerprintInput {
 }
 
 const redisIdempotencyStore: IdempotencyStore = {
-    evaluate(script, keys, arguments_) {
-        return redis.eval(
-            script,
-            keys.length,
-            ...keys,
-            ...arguments_,
+    async reserve(input) {
+        const result = await redis.eval(
+            RESERVE_SCRIPT,
+            1,
+            input.key,
+            serializeRecord(input.record),
+            input.ttlSeconds,
         );
+
+        return result === "RESERVED" ? result : parseRecord(result);
+    },
+    async complete(input) {
+        const result = await redis.eval(
+            COMPLETE_SCRIPT,
+            1,
+            input.key,
+            input.requestId,
+            serializeRecord(input.record),
+            input.ttlSeconds,
+        );
+
+        return Number(result) === 1;
+    },
+    async release(input) {
+        const result = await redis.eval(
+            RELEASE_SCRIPT,
+            1,
+            input.key,
+            input.requestId,
+        );
+
+        return Number(result) === 1;
     },
 };
 
 const keySecret = Buffer.from(env.AUTH_RATE_LIMIT_SECRET, "base64url");
 
+export function createDynamoDbIdempotencyStore(
+    client: DynamoDBDocumentClient = getControlStateDocumentClient(),
+    tableName: string = getControlStateTableName(),
+    now: () => number = Date.now,
+): IdempotencyStore {
+    return {
+        async reserve(input) {
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                const nowSeconds = toEpochSeconds(now());
+                const expiresAt = nowSeconds + input.ttlSeconds;
+
+                try {
+                    await client.send(new PutCommand({
+                        TableName: tableName,
+                        Item: {
+                            pk: input.key,
+                            recordType: "IDEMPOTENCY",
+                            record: input.record,
+                            expiresAt,
+                        },
+                        ConditionExpression:
+                            "attribute_not_exists(#pk) OR #expiresAt <= :now",
+                        ExpressionAttributeNames: {
+                            "#pk": "pk",
+                            "#expiresAt": "expiresAt",
+                        },
+                        ExpressionAttributeValues: {
+                            ":now": nowSeconds,
+                        },
+                    }));
+
+                    return "RESERVED";
+                } catch (error: unknown) {
+                    if (!isConditionalCheckFailed(error)) {
+                        throw error;
+                    }
+                }
+
+                const result = await client.send(new GetCommand({
+                    TableName: tableName,
+                    Key: { pk: input.key },
+                    ConsistentRead: true,
+                }));
+
+                if (result.Item === undefined) {
+                    continue;
+                }
+
+                const storedItem = storedIdempotencyItemSchema.parse(
+                    result.Item,
+                );
+
+                // DynamoDB removes expired TTL items asynchronously.
+                if (storedItem.expiresAt <= nowSeconds) {
+                    continue;
+                }
+
+                return storedItem.record;
+            }
+
+            throw new Error("Idempotency reservation could not be resolved.");
+        },
+        async complete(input) {
+            const nowSeconds = toEpochSeconds(now());
+
+            try {
+                await client.send(new UpdateCommand({
+                    TableName: tableName,
+                    Key: { pk: input.key },
+                    UpdateExpression:
+                        "SET #record = :record, #expiresAt = :expiresAt",
+                    ConditionExpression:
+                        "#record.#status = :processing AND "
+                        + "#record.#requestId = :requestId AND "
+                        + "#expiresAt > :now",
+                    ExpressionAttributeNames: {
+                        "#record": "record",
+                        "#status": "status",
+                        "#requestId": "requestId",
+                        "#expiresAt": "expiresAt",
+                    },
+                    ExpressionAttributeValues: {
+                        ":processing": "PROCESSING",
+                        ":requestId": input.requestId,
+                        ":record": input.record,
+                        ":expiresAt": nowSeconds + input.ttlSeconds,
+                        ":now": nowSeconds,
+                    },
+                }));
+
+                return true;
+            } catch (error: unknown) {
+                if (isConditionalCheckFailed(error)) {
+                    return false;
+                }
+
+                throw error;
+            }
+        },
+        async release(input) {
+            const nowSeconds = toEpochSeconds(now());
+
+            try {
+                await client.send(new DeleteCommand({
+                    TableName: tableName,
+                    Key: { pk: input.key },
+                    ConditionExpression:
+                        "#record.#status = :processing AND "
+                        + "#record.#requestId = :requestId AND "
+                        + "#expiresAt > :now",
+                    ExpressionAttributeNames: {
+                        "#record": "record",
+                        "#status": "status",
+                        "#requestId": "requestId",
+                        "#expiresAt": "expiresAt",
+                    },
+                    ExpressionAttributeValues: {
+                        ":processing": "PROCESSING",
+                        ":requestId": input.requestId,
+                        ":now": nowSeconds,
+                    },
+                }));
+
+                return true;
+            } catch (error: unknown) {
+                if (isConditionalCheckFailed(error)) {
+                    return false;
+                }
+
+                throw error;
+            }
+        },
+    };
+}
+
+const defaultIdempotencyStore = env.CONTROL_STATE_BACKEND === "dynamodb"
+    ? createDynamoDbIdempotencyStore()
+    : redisIdempotencyStore;
+
 export function createIdempotencyService(
-    store: IdempotencyStore = redisIdempotencyStore,
+    store: IdempotencyStore = defaultIdempotencyStore,
 ): IdempotencyService {
     return {
         async reserve(input) {
@@ -121,23 +312,20 @@ export function createIdempotencyService(
             const requestFingerprint = requestFingerprintSchema.parse(
                 input.requestFingerprint,
             );
-            const processingRecord = serializeRecord({
+            const processingRecord: IdempotencyRecord = {
                 status: "PROCESSING",
                 requestId: input.requestId,
                 requestFingerprint,
                 startedAt: new Date().toISOString(),
-            });
-            let result: unknown;
+            };
+            let result: "RESERVED" | IdempotencyRecord;
 
             try {
-                result = await store.evaluate(
-                    RESERVE_SCRIPT,
-                    [key],
-                    [
-                        processingRecord,
-                        env.IDEMPOTENCY_PROCESSING_TTL_SECONDS,
-                    ],
-                );
+                result = await store.reserve({
+                    key,
+                    record: processingRecord,
+                    ttlSeconds: env.IDEMPOTENCY_PROCESSING_TTL_SECONDS,
+                });
             } catch {
                 recordIdempotencyOutcome("reserve", "unavailable");
                 throw idempotencyUnavailable();
@@ -147,7 +335,7 @@ export function createIdempotencyService(
                 let record: IdempotencyRecord;
 
                 try {
-                    record = parseRecord(result);
+                    record = idempotencyRecordSchema.parse(result);
                 } catch {
                     recordIdempotencyOutcome("reserve", "unavailable");
                     throw idempotencyUnavailable();
@@ -241,25 +429,22 @@ function createReservation(
             providerExecutionStarted = true;
         },
         async markCompleted() {
-            const completedRecord = serializeRecord({
+            const completedRecord: IdempotencyRecord = {
                 status: "COMPLETED",
                 requestId,
                 requestFingerprint,
                 completedAt: new Date().toISOString(),
-            });
+            };
 
             try {
-                const result = await store.evaluate(
-                    COMPLETE_SCRIPT,
-                    [key],
-                    [
-                        requestId,
-                        completedRecord,
-                        env.IDEMPOTENCY_COMPLETED_TTL_SECONDS,
-                    ],
-                );
+                const completed = await store.complete({
+                    key,
+                    requestId,
+                    record: completedRecord,
+                    ttlSeconds: env.IDEMPOTENCY_COMPLETED_TTL_SECONDS,
+                });
 
-                if (Number(result) !== 1) {
+                if (!completed) {
                     throw idempotencyUnavailable();
                 }
             } catch {
@@ -282,13 +467,9 @@ function createReservation(
             }
 
             try {
-                const result = await store.evaluate(
-                    RELEASE_SCRIPT,
-                    [key],
-                    [requestId],
-                );
+                const released = await store.release({ key, requestId });
 
-                if (Number(result) !== 1) {
+                if (!released) {
                     throw idempotencyUnavailable();
                 }
             } catch {
@@ -354,6 +535,10 @@ function parseRecord(value: unknown): IdempotencyRecord {
     } catch {
         throw idempotencyUnavailable();
     }
+}
+
+function toEpochSeconds(milliseconds: number): number {
+    return Math.floor(milliseconds / 1_000);
 }
 
 function idempotencyUnavailable(): AppError {
