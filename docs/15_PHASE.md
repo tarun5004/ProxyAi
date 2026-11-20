@@ -135,11 +135,11 @@ Update this block at the end of every work session.
 
 ```text
 Current Phase: Phase 13 — Cost-Bounded Serverless Re-platform
-Current Task: P13-01 — Recover baseline and lock architecture/cost guardrails
-Current Status: Wave 0 in progress; no AWS resources created
+Current Task: P13-02 — Replace Redis control state with DynamoDB adapters
+Current Status: Wave 0 complete locally; AWS deployment remains held and no resources were created
 Current Blocker: AWS console shows credits while CLI plan state remains NOT_STARTED; deployment is held until reconciled
-Last Completed Task: P13-01A — Structured-output baseline recovery
-Last Completed Commit: fix(chat): recover structured output baseline
+Last Completed Task: P13-01 — Baseline, architecture, and cost guardrails
+Last Completed Commit: test(aws): enforce serverless demo cost guardrails
 ```
 
 ## Approved Feature 1 — Lightweight LLM Evaluation and Regression Suite
@@ -1388,7 +1388,7 @@ always-on worker deployment is approved for the recruiter demo.
 
 ## Phase 13 Tasks
 
-- [ ] P13-01 — Recover the repository baseline and lock architecture/cost
+- [x] P13-01 — Recover the repository baseline and lock architecture/cost
   guardrails without AWS mutations.
 - [ ] P13-02 — Replace Redis control-state responsibilities with DynamoDB
   on-demand adapters and fail-closed characterization tests.
@@ -1434,7 +1434,7 @@ always-on worker deployment is approved for the recruiter demo.
 | Phase 10 | Completed | Bounded API/worker metrics, dashboard, alerts, dedicated runbooks, redaction/cardinality gates, and private scrape boundaries verified |
 | Phase 11 | Completed | Coverage, ten security gates, isolated Mongo/Redis/BullMQ integration, Docker, and deterministic release verification passed |
 | Phase 12 | Superseded, not certified | P12-01 through P12-08 remain historical evidence; P12-09/P12-10 were replaced by ADR-031 before final certification |
-| Phase 13 | In Progress | P13-01 Wave 0 baseline, architecture, and cost guardrails in progress; AWS mutation held |
+| Phase 13 | In Progress | P13-01 Wave 0 passed locally with USD 1.66334 conservative estimate; P13-02 is next and AWS mutation remains held |
 
 ---
 

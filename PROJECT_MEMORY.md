@@ -1765,3 +1765,13 @@ current deployment prerequisite or completion gate.
   locally; AWS mutations remain blocked until the state is reconciled.
 - **Safety:** Phase 12 P12-09/P12-10 are superseded, not marked passed. No
   historical ECS evidence is deleted or relabelled as serverless evidence.
+- **Wave 0 verification (2026-11-20):** backend build, 6/6 focused
+  structured-output tests, backend typecheck, deployment contract, 13/13 cost
+  guardrail tests, real profile check, and diff check passed. The broader
+  backend suite had 17 Redis/BullMQ infrastructure failures because local
+  Redis was unavailable; 296 tests passed and no structured-output test
+  failed.
+- **Deployment hold:** read-only AWS CLI still reports Free Plan
+  `accountPlanStatus=NOT_STARTED` despite USD 100 remaining credits and the
+  console view. No AWS resources were created. Reconcile this status before
+  any deployment command.
