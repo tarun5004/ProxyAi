@@ -18,7 +18,7 @@ export function getRedisReconnectDelay(attempt: number): number | null {
 export function createRedisClient(
     overrides: RedisOptions = {},
 ): Redis {
-    return new Redis(runtimeEnv.REDIS_URL, {
+    return new Redis(runtimeEnv.REDIS_URL ?? "redis://127.0.0.1:6379", {
         enableOfflineQueue: false,
         enableReadyCheck: true,
         lazyConnect: true,
@@ -88,6 +88,10 @@ export function isRedisReady(): boolean {
 }
 
 export async function connectRedis(): Promise<void> {
+    if (runtimeEnv.REDIS_URL === undefined) {
+        throw new Error("Redis is not configured for this runtime.");
+    }
+
     if (isRedisReady()) {
         return;
     }

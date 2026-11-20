@@ -1,18 +1,34 @@
 import "dotenv/config";
 import { z } from "zod";
 
+export const SQS_QUEUE_NAMES = [
+    "billing-queue",
+    "analytics-queue",
+    "anomaly-queue",
+    "health-check-queue",
+    "enqueue-recovery-queue",
+] as const;
+
+const sqsQueueUrlsSchema = z.strictObject(
+    Object.fromEntries(
+        SQS_QUEUE_NAMES.map((name) => [name, z.url()]),
+    ) as Record<(typeof SQS_QUEUE_NAMES)[number], z.ZodURL>,
+);
+
 export const runtimeEnvSchema = z.object({
     NODE_ENV: z.enum(["development", "test", "production"]),
     LOG_LEVEL: z
         .enum(["fatal", "error", "warn", "info", "debug", "trace"])
         .default("info"),
     MONGO_URI: z.string().trim().min(1),
-    REDIS_URL: z.string().trim().min(1),
+    REDIS_URL: z.string().trim().min(1).optional(),
     CONTROL_STATE_BACKEND: z
         .enum(["redis", "dynamodb"])
         .default("redis"),
+    ASYNC_BACKEND: z.enum(["bullmq", "sqs"]).default("bullmq"),
     AWS_REGION: z.string().trim().min(1).optional(),
     DYNAMODB_CONTROL_STATE_TABLE: z.string().trim().min(3).optional(),
+    SQS_QUEUE_URLS_JSON: z.string().trim().min(1).optional(),
     GROQ_API_KEY: z.string().trim().min(1),
     GROQ_MODEL: z.string().trim().min(1),
     PROVIDER_REQUEST_TIMEOUT_MS: z.coerce
@@ -39,26 +55,68 @@ export const runtimeEnvSchema = z.object({
         z.string().trim().min(1).optional(),
     ),
 }).superRefine((value, context) => {
-    if (value.CONTROL_STATE_BACKEND !== "dynamodb") {
-        return;
-    }
+    const redisRequired = value.CONTROL_STATE_BACKEND === "redis"
+        || value.ASYNC_BACKEND === "bullmq";
 
-    if (value.AWS_REGION === undefined) {
+    if (redisRequired && value.REDIS_URL === undefined) {
         context.addIssue({
             code: "custom",
-            path: ["AWS_REGION"],
-            message: "AWS region is required for DynamoDB control state.",
+            path: ["REDIS_URL"],
+            message: "Redis URL is required by the selected runtime backend.",
         });
     }
 
-    if (value.DYNAMODB_CONTROL_STATE_TABLE === undefined) {
+    const awsRegionRequired = value.CONTROL_STATE_BACKEND === "dynamodb"
+        || value.ASYNC_BACKEND === "sqs";
+
+    if (awsRegionRequired && value.AWS_REGION === undefined) {
+        context.addIssue({
+            code: "custom",
+            path: ["AWS_REGION"],
+            message: "AWS region is required by the selected runtime backend.",
+        });
+    }
+
+    if (value.CONTROL_STATE_BACKEND === "dynamodb"
+        && value.DYNAMODB_CONTROL_STATE_TABLE === undefined) {
         context.addIssue({
             code: "custom",
             path: ["DYNAMODB_CONTROL_STATE_TABLE"],
             message: "DynamoDB table is required for control state.",
         });
     }
+
+    if (value.ASYNC_BACKEND !== "sqs") {
+        return;
+    }
+
+    const queueUrls = parseSqsQueueUrls(value.SQS_QUEUE_URLS_JSON);
+
+    if (queueUrls === undefined) {
+        context.addIssue({
+            code: "custom",
+            path: ["SQS_QUEUE_URLS_JSON"],
+            message: "All approved SQS queue URLs are required in SQS mode.",
+        });
+    }
 });
+
+export type SqsQueueName = (typeof SQS_QUEUE_NAMES)[number];
+export type SqsQueueUrls = Readonly<Record<SqsQueueName, string>>;
+
+export function parseSqsQueueUrls(value: string | undefined):
+SqsQueueUrls | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+
+    try {
+        const parsed = sqsQueueUrlsSchema.safeParse(JSON.parse(value));
+        return parsed.success ? Object.freeze(parsed.data) : undefined;
+    } catch {
+        return undefined;
+    }
+}
 
 export function parseEnvironment<Schema extends z.ZodType>(
     schema: Schema,

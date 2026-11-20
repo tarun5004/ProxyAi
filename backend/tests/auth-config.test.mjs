@@ -36,6 +36,7 @@ function importEnvironment(overrides = {}) {
                 const { env } = await import("./dist/config/env.js");
                 process.stdout.write(JSON.stringify({
                     accessTokenTtlMinutes: env.ACCESS_TOKEN_TTL_MINUTES,
+                    asyncBackend: env.ASYNC_BACKEND,
                     awsRegion: env.AWS_REGION,
                     controlStateBackend: env.CONTROL_STATE_BACKEND,
                     controlStateTable: env.DYNAMODB_CONTROL_STATE_TABLE,
@@ -58,6 +59,7 @@ test("authentication settings are parsed through the typed environment boundary"
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), {
         accessTokenTtlMinutes: 15,
+        asyncBackend: "bullmq",
         controlStateBackend: "redis",
         port: 8080,
         refreshTokenTtlDays: 7,
@@ -86,12 +88,64 @@ test("DynamoDB control state settings are parsed through the environment boundar
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), {
         accessTokenTtlMinutes: 15,
+        asyncBackend: "bullmq",
         awsRegion: "ap-south-1",
         controlStateBackend: "dynamodb",
         controlStateTable: "proxiai-control-state",
         port: 8080,
         refreshTokenTtlDays: 7,
     });
+});
+
+test("SQS and DynamoDB runtime does not require Redis", () => {
+    const result = importEnvironment({
+        ASYNC_BACKEND: "sqs",
+        AWS_REGION: "ap-south-1",
+        CONTROL_STATE_BACKEND: "dynamodb",
+        DYNAMODB_CONTROL_STATE_TABLE: "proxiai-control-state",
+        REDIS_URL: undefined,
+        SQS_QUEUE_URLS_JSON: JSON.stringify({
+            "analytics-queue": "https://sqs.ap-south-1.amazonaws.com/123/analytics",
+            "anomaly-queue": "https://sqs.ap-south-1.amazonaws.com/123/anomaly",
+            "billing-queue": "https://sqs.ap-south-1.amazonaws.com/123/billing",
+            "enqueue-recovery-queue": "https://sqs.ap-south-1.amazonaws.com/123/recovery",
+            "health-check-queue": "https://sqs.ap-south-1.amazonaws.com/123/health",
+        }),
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).asyncBackend, "sqs");
+});
+
+test("SQS runtime requires queue URLs and an AWS region", () => {
+    const result = importEnvironment({
+        ASYNC_BACKEND: "sqs",
+        AWS_REGION: undefined,
+        CONTROL_STATE_BACKEND: "dynamodb",
+        DYNAMODB_CONTROL_STATE_TABLE: "proxiai-control-state",
+        REDIS_URL: undefined,
+        SQS_QUEUE_URLS_JSON: undefined,
+    });
+
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /AWS_REGION/);
+    assert.match(result.stderr, /SQS_QUEUE_URLS_JSON/);
+    assert.equal(result.stderr.includes("amazonaws.com"), false);
+});
+
+test("Redis is required while any selected runtime feature still uses it", () => {
+    const bullMqResult = importEnvironment({ REDIS_URL: "" });
+    const redisControlStateResult = importEnvironment({
+        ASYNC_BACKEND: "sqs",
+        AWS_REGION: "ap-south-1",
+        REDIS_URL: "",
+        SQS_QUEUE_URLS_JSON: "{}",
+    });
+
+    assert.equal(bullMqResult.status, 1);
+    assert.match(bullMqResult.stderr, /REDIS_URL/);
+    assert.equal(redisControlStateResult.status, 1);
+    assert.match(redisControlStateResult.stderr, /REDIS_URL/);
 });
 
 test("API port honors Render input and retains the local 8080 default", () => {
