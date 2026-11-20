@@ -135,7 +135,7 @@ test("Lambda batch handler reports only failed SQS records", async () => {
         "anomaly-queue": async () => undefined,
         "health-check-queue": async () => undefined,
         "enqueue-recovery-queue": async () => undefined,
-    });
+    }, async () => undefined);
     const job = createRequestCompletedJob();
     const result = await handler({
         Records: [
@@ -164,7 +164,7 @@ test("Lambda batch handler safely rejects invalid JSON and unknown queues", asyn
         "anomaly-queue": processor,
         "health-check-queue": processor,
         "enqueue-recovery-queue": processor,
-    });
+    }, async () => undefined);
     const result = await handler({
         Records: [
             {
@@ -189,6 +189,56 @@ test("Lambda batch handler safely rejects invalid JSON and unknown queues", asyn
         ],
     });
     assert.equal(calls, 0);
+});
+
+test("Lambda batch handler initializes runtime once per warm environment", async () => {
+    let initializationCalls = 0;
+    let processingCalls = 0;
+    const handler = createSqsBatchHandler(createProcessors(async () => {
+        processingCalls += 1;
+    }), async () => {
+        initializationCalls += 1;
+    });
+    const job = createRequestCompletedJob();
+
+    await handler({
+        Records: [createSqsRecord("first", "billing-queue", job, "1")],
+    });
+    await handler({
+        Records: [createSqsRecord("second", "billing-queue", job, "1")],
+    });
+
+    assert.equal(initializationCalls, 1);
+    assert.equal(processingCalls, 2);
+});
+
+test("Lambda batch handler retries a failed cold-start initialization", async () => {
+    let initializationCalls = 0;
+    let processingCalls = 0;
+    const handler = createSqsBatchHandler(createProcessors(async () => {
+        processingCalls += 1;
+    }), async () => {
+        initializationCalls += 1;
+
+        if (initializationCalls === 1) {
+            throw new Error("temporary initialization failure");
+        }
+    });
+    const event = {
+        Records: [createSqsRecord(
+            "retryable",
+            "billing-queue",
+            createRequestCompletedJob(),
+            "1",
+        )],
+    };
+
+    await assert.rejects(handler(event), /initialization failure/u);
+    const result = await handler(event);
+
+    assert.deepEqual(result, { batchItemFailures: [] });
+    assert.equal(initializationCalls, 2);
+    assert.equal(processingCalls, 1);
 });
 
 function createRequestCompletedJob() {
@@ -217,5 +267,15 @@ function createSqsRecord(messageId, queueName, payload, receiveCount) {
         body: JSON.stringify(payload),
         attributes: { ApproximateReceiveCount: receiveCount },
         eventSourceARN: `arn:aws:sqs:ap-south-1:123:${queueName}`,
+    };
+}
+
+function createProcessors(processor) {
+    return {
+        "billing-queue": processor,
+        "analytics-queue": processor,
+        "anomaly-queue": processor,
+        "health-check-queue": processor,
+        "enqueue-recovery-queue": processor,
     };
 }

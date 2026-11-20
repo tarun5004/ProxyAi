@@ -13,6 +13,10 @@ import { processProviderHealthCheckJob } from
 import { processEnqueueRecoveryScanJob } from
     "../../features/recovery/enqueue-recovery.worker.js";
 import { logger } from "../lib/logger.js";
+import { connectMongo } from "../lib/mongo.js";
+import { initializeEncryption } from "../security/encryption.js";
+import { assertEncryptionStorageReady } from
+    "../security/encryption-readiness.js";
 import {
     parseAnalyticsRequestOutcomeJob,
     parseAsyncEnqueueRecoveryScanJob,
@@ -48,6 +52,8 @@ type SqsJobProcessor = (
 
 type SqsJobProcessors = Readonly<Record<SqsQueueName, SqsJobProcessor>>;
 
+type RuntimeInitializer = () => Promise<void>;
+
 const defaultProcessors: SqsJobProcessors = Object.freeze({
     "billing-queue": async (job, context) =>
         processRequestCompletedBillingJob(
@@ -73,10 +79,22 @@ const defaultProcessors: SqsJobProcessors = Object.freeze({
         ),
 });
 
-export function createSqsBatchHandler(processors: SqsJobProcessors) {
+export function createSqsBatchHandler(
+    processors: SqsJobProcessors,
+    initializeRuntime: RuntimeInitializer,
+) {
+    let initialization: Promise<void> | undefined;
+
     return async function handleSqsBatch(
         event: SqsBatchEvent,
     ): Promise<SqsBatchResponse> {
+        initialization ??= initializeRuntime().catch((error: unknown) => {
+            initialization = undefined;
+            throw error;
+        });
+
+        await initialization;
+
         const failures: { itemIdentifier: string }[] = [];
 
         for (const record of event.Records) {
@@ -101,7 +119,16 @@ export function createSqsBatchHandler(processors: SqsJobProcessors) {
     };
 }
 
-export const handler = createSqsBatchHandler(defaultProcessors);
+export const handler = createSqsBatchHandler(
+    defaultProcessors,
+    initializeSqsRuntime,
+);
+
+async function initializeSqsRuntime(): Promise<void> {
+    initializeEncryption();
+    await connectMongo();
+    await assertEncryptionStorageReady();
+}
 
 async function processRecord(
     record: SqsRecord,
