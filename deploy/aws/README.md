@@ -1,113 +1,93 @@
-# ProxiAI AWS Bootstrap
+# ProxiAI AWS Deployment
 
-The templates intentionally separate existing-resource adoption from service
-rollout so manually provisioned production resources are never duplicated.
+Phase 13 uses a request-driven serverless architecture in `ap-south-1`. The
+older ECS templates and power scripts remain historical architecture evidence;
+they are not the active recruiter-demo deployment path.
 
-## Required inputs
+## Active architecture
 
-- AWS region and account;
-- VPC with at least two public ALB subnets and two private task subnets;
-- private-subnet NAT egress or approved private endpoints;
-- existing cluster, ALB, security groups, target groups, IAM roles, private
-  subnets, NAT Gateway, log groups, and canonical runtime-secret ARN;
-- Route 53 hosted zone, public domain, and matching validated ACM certificate;
-- environment-specific CPU, memory, and desired counts;
-- MongoDB Atlas network path and managed Redis provider/network path;
-- approved `GROQ_MODEL` and release commit SHA.
+- private S3 plus CloudFront for the landing site;
+- image-based Next.js Lambda plus CloudFront for the application;
+- same-origin `/api/*`, `/health/*`, and `/assistant/*` proxy behaviors;
+- API Gateway plus an image-based Node.js API Lambda;
+- SQS queues, DLQs, and an image-based worker Lambda;
+- DynamoDB on-demand tables for short-lived control and assistant budget state;
+- a separate image-based Python FastAPI/LangGraph assistant Lambda;
+- MongoDB Atlas for tenant application data;
+- Secrets Manager for protected runtime values.
 
-No region, domain, subnet, service count, MongoDB endpoint, or Redis provider is
-hardcoded by the templates.
+The active templates intentionally create no NAT Gateway, ALB, ECS service,
+EC2 instance, ElastiCache cluster, provisioned DynamoDB capacity, or
+provisioned Lambda concurrency.
 
-## Bootstrap order
+## Deployment order
 
-1. Deploy `registry.yml` once per AWS account/region. Staging and production
-   promote the same two repository image digests; they do not rebuild images.
-2. Pass existing resource identifiers to `foundation.yml`. Its create flags are
-   disabled by default; enable one only after proving that resource is missing.
-3. Populate the canonical `proxiai/production` secret with `MONGO_URI`,
-   `REDIS_URL`, `JWT_ACCESS_SECRET`, `AUTH_RATE_LIMIT_SECRET`, and
-   `GROQ_API_KEY`, plus the Phase 9 `MESSAGE_ENCRYPTION_KEYS_JSON` and
-   `MESSAGE_ENCRYPTION_ACTIVE_KEY_VERSION` values through an approved
-   secret-management session.
-4. Confirm Atlas and managed Redis accept private-task connectivity. Redis must
-   use TLS, persistence appropriate to the provider, and `noeviction`.
-5. Build, scan, and push frontend/backend images by immutable SHA.
-6. Deploy staging `services.yml` with image digests (`repository@sha256:...`).
-7. Run the one-off backend task with `node dist/scripts/deploy-indexes.js`.
-8. After staging approval, pass the exact same digests to production.
-9. Wait for ECS stability, then run the authenticated smoke suite.
+1. Deploy `registry.yml` once to create immutable ECR repositories.
+2. Build and push backend API, worker, assistant, and frontend images using
+   immutable tags.
+3. Deploy `serverless/async.yml` for queues and DLQs.
+4. Upload runtime secrets with `serverless/upload-runtime-secret.mjs`. The
+   helper reads protected local environment input and never prints values.
+5. Deploy `serverless/assistant.yml`.
+6. Deploy `serverless/runtime.yml` with async-stack queue outputs.
+7. Deploy `serverless/frontend.yml` with API and assistant origins.
+8. Upload `landing/out` to the private landing bucket and invalidate CloudFront.
+9. Run one controlled live assistant call and the credential-backed public
+   admin smoke checks.
 
-The frontend and API are routed through one origin. Production requires HTTPS;
-the one-time shared-demo staging validation may use the existing ALB DNS over
-HTTP by setting `AppProtocol=http`. `/api/*` and
-`/health/*` reach the API; all other paths reach the frontend. Create the HTTPS
-listener only after an approved domain and matching ACM certificate exist.
-Because the current HTTP listener is external to the stack, switch its default
-action and existing path rules to HTTPS redirects as an explicit reviewed AWS
-operation. Worker tasks are private, have no listener or public IP, and use the
-same backend image digest.
+GitHub Actions mirrors this order through manual OIDC deployment in
+`.github/workflows/deploy.yml`. Local/manual deployment is retained because the
+repository owner currently cannot rely on GitHub Actions execution.
 
-The worker task declares internal metrics port `9464` for private scraping only.
-It has no load balancer target group and the task security group must not permit
-public ingress to that port.
+## Protected inputs
 
-## Secrets
+The runtime secret contains only approved backend values such as MongoDB,
+JWT/rate-limit, provider, and message-encryption settings. The public demo
+password is supplied separately as `PROXIAI_DEMO_ADMIN_PASSWORD`; it is used to
+provision the fixed Atlas user and authenticate the deployment smoke test.
+Share it separately with reviewers; never include it in a frontend build.
 
-The services read approved JSON keys from one environment-scoped runtime secret.
-Secret values are populated through Secrets Manager, never through template
-parameters, Docker build arguments, GitHub variables, logs, or repository files.
+Never pass protected values through CloudFormation parameters, Docker build
+arguments, committed environment files, command output, or logs.
 
-## Staging
+## Scale-to-zero and limits
 
-Staging reuses the approved cluster and ALB but uses environment-specific task
-definitions, services, target groups, log groups, runtime secret, data scope,
-and smoke identity. Desired counts may be set to zero after verification. Do
-not create a second permanent cluster, ALB, NAT Gateway, Atlas cluster, or Redis
-deployment for staging.
+No Lambda function has provisioned concurrency, so compute can scale to zero.
+Reserved concurrency is an optional template parameter and defaults to zero.
+The current new-account regional concurrency quota is 10 and AWS requires that
+capacity to remain unreserved. Until the quota is raised, the deployment is
+bounded by API Gateway throttles, SQS event-source maximum concurrency,
+application request budgets, and the regional account quota.
 
-For the one-time interview staging validation only, an approved shared-demo
-exception also permits reuse of the existing target groups, Atlas database,
-Upstash Redis endpoint, and `proxiai/production` runtime secret. Dedicated
-staging ECS service/task names and a dedicated smoke identity remain mandatory.
-Scale these staging services to zero after verification and remove them from
-the shared target groups before any production promotion. This exception does
-not replace the final production isolation or HTTPS requirements.
+The conservative cost contract is stored in
+`serverless/cost-profile.json`. Its current estimate is USD 2.571673 per month
+before Free Tier or promotional credits. AWS Budget alarms are warnings, not a
+hard spending cap. ECR retains only five tagged releases per image family, and
+noncurrent landing object versions expire after seven days.
 
-## Rollback
+## Health and failure behavior
 
-ECS deployment circuit breakers automatically roll back failed service
-revisions. Manual rollback registers/deploys the previously recorded task
-definition revisions; database/index rollback is never automatic or
-destructive.
+- `/health/live` proves the API HTTP listener is active.
+- `/health/ready` becomes HTTP 200 only after required runtime dependencies are
+  ready.
+- AWS Lambda Web Adapter waits for `/health/ready`, preventing the first Lambda
+  request from reaching partially initialized business routes.
+- protected API routes fail closed while dependencies are unavailable;
+- SQS consumers use bounded retries, DLQs, partial batch responses, and
+  idempotent processing;
+- encryption failure never falls back to plaintext.
 
-## Demo power controls
+## Release verification
 
-The manual power controls discover the current ProxiAI resource identifiers
-before each operation. Soft stop scales only the three ECS services to zero.
-Deep stop additionally removes the ALB and NAT Gateway while preserving the
-target groups, ACM certificate, Route 53 hosted zone, NAT EIP, VPC networking,
-ECR, IAM, Secrets Manager, ECS services, cluster, and task definitions.
+Before a release, run backend, frontend, landing, and assistant tests; lint,
+typecheck, builds, coverage, isolated integration, Docker builds, container
+contracts, CloudFormation validation, cost contracts, deployment contracts,
+and `git diff --check`. Keep local/mocked evidence separate from live AWS and
+provider evidence.
 
-```powershell
-.\deploy\aws\demo-power.ps1 snapshot
-.\deploy\aws\demo-power.ps1 soft-stop
-.\deploy\aws\demo-power.ps1 soft-start
-.\deploy\aws\demo-power.ps1 deep-stop -WhatIf
-.\deploy\aws\demo-power.ps1 deep-stop -Apply
-.\deploy\aws\demo-power.ps1 deep-start -Apply
-```
+## Historical ECS evidence
 
-Deep stop writes the non-secret reconstruction state to the ignored
-`deploy/aws/.runtime/demo-power-state.json`. Keep that local file until deep
-start and public smoke verification complete. Do not release the preserved NAT
-EIP because Atlas trusts its public address.
-
-The standalone `snapshot` action is read-only for AWS. It discovers the live
-topology, validates every required recovery field, writes atomically, reads the
-file back, and validates it again. Deep stop performs the same snapshot gate
-before scaling ECS or mutating any AWS resource.
-
-The account administrator must attach
-`deploy/aws/proxiai-demo-power-policy.json` to
-`proxiai-deployment-role` before the first apply operation. No script attaches
-IAM policy or uses root credentials.
+`foundation.yml`, `services.yml`, `demo-power.ps1`, and related ECS files are
+retained only to explain the earlier architecture and migration decisions. Do
+not start or recreate ECS, ALB, NAT, or always-on worker resources for the
+Phase 13 recruiter demo.

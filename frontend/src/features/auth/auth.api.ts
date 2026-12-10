@@ -67,10 +67,13 @@ export function logoutRequest() {
     });
 }
 
-export function startPublicAdminDemoRequest() {
+export function startPublicAdminDemoRequest(input: LoginInput) {
+    const validatedInput = loginInputSchema.parse(input);
+
     return requestJson({
         path: "/auth/demo-admin",
         method: "POST",
+        body: validatedInput,
         schema: publicAdminDemoEnvelopeSchema,
     });
 }

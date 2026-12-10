@@ -19,6 +19,13 @@ Parameters:
   FrontendOrigin:
     Type: String
     Description: Exact HTTPS origin allowed by application CORS
+  PublicAdminDemoEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues:
+      - "false"
+      - "true"
+    Description: Enables the bounded credential-based public admin demo
   CommitSha:
     Type: String
     Default: unknown
@@ -45,6 +52,22 @@ Parameters:
     Type: String
   RecoveryQueueArn:
     Type: String
+  ApiReservedConcurrency:
+    Type: Number
+    Default: 0
+    AllowedValues:
+      - 0
+      - 2
+  WorkerReservedConcurrency:
+    Type: Number
+    Default: 0
+    AllowedValues:
+      - 0
+      - 2
+
+Conditions:
+  UseApiReservedConcurrency: !Equals [!Ref ApiReservedConcurrency, 2]
+  UseWorkerReservedConcurrency: !Equals [!Ref WorkerReservedConcurrency, 2]
 
 Resources:
   ControlStateTable:
@@ -166,7 +189,10 @@ Resources:
       Role: !GetAtt ApiFunctionRole.Arn
       MemorySize: 512
       Timeout: 120
-      ReservedConcurrentExecutions: 2
+      ReservedConcurrentExecutions: !If
+        - UseApiReservedConcurrency
+        - !Ref ApiReservedConcurrency
+        - !Ref AWS::NoValue
       Environment:
         Variables:
           NODE_ENV: production
@@ -179,7 +205,7 @@ Resources:
           SQS_QUEUE_URLS_JSON: !Sub '{"billing-queue":"${BillingQueueUrl}","analytics-queue":"${AnalyticsQueueUrl}","anomaly-queue":"${AnomalyQueueUrl}","health-check-queue":"${HealthQueueUrl}","enqueue-recovery-queue":"${RecoveryQueueUrl}"}'
           JWT_ACCESS_SECRET: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:JWT_ACCESS_SECRET}}"
           AUTH_RATE_LIMIT_SECRET: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:AUTH_RATE_LIMIT_SECRET}}"
-          PUBLIC_ADMIN_DEMO_ENABLED: "false"
+          PUBLIC_ADMIN_DEMO_ENABLED: !Ref PublicAdminDemoEnabled
           MESSAGE_ENCRYPTION_KEYS_JSON: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MESSAGE_ENCRYPTION_KEYS_JSON}}"
           MESSAGE_ENCRYPTION_ACTIVE_KEY_VERSION: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:MESSAGE_ENCRYPTION_ACTIVE_KEY_VERSION}}"
           ACCESS_TOKEN_TTL_MINUTES: "15"
@@ -210,7 +236,10 @@ Resources:
       Role: !GetAtt WorkerFunctionRole.Arn
       MemorySize: 512
       Timeout: 60
-      ReservedConcurrentExecutions: 2
+      ReservedConcurrentExecutions: !If
+        - UseWorkerReservedConcurrency
+        - !Ref WorkerReservedConcurrency
+        - !Ref AWS::NoValue
       Environment:
         Variables:
           NODE_ENV: production

@@ -151,7 +151,7 @@ export function ChatCenter(props: ChatCenterProps) {
 
     return (
         <main className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] bg-surface">
-            <header className="grid min-h-32 grid-cols-1 items-start border-b border-border-default px-8 pt-7 pb-5 max-[1280px]:grid-cols-[44px_minmax(0,1fr)_44px] max-[1280px]:gap-3.5 max-[720px]:min-h-[104px] max-[720px]:p-4">
+            <header className="grid min-h-32 grid-cols-1 items-start border-b border-border-default px-8 pt-7 pb-5 max-[1280px]:grid-cols-[minmax(0,1fr)_44px] max-[1280px]:gap-3.5 max-[1100px]:grid-cols-[44px_minmax(0,1fr)_44px] max-[720px]:min-h-[104px] max-[720px]:p-4">
                 <button
                     className="hidden size-10 place-items-center rounded-[10px] bg-surface-soft text-text-primary max-[1100px]:grid"
                     onClick={props.onOpenConversations}

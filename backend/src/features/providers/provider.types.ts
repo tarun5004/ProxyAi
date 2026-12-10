@@ -66,6 +66,10 @@ export interface CompletionRequest {
     model: string;
     messages: readonly ProviderMessage[];
     maxOutputTokens: number;
+    responseFormat?: {
+        type: "json_object";
+        schemaName: string;
+    };
     abortSignal?: AbortSignal;
 }
 

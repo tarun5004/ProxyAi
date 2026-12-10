@@ -8,6 +8,9 @@ Parameters:
   BackendRepositoryName:
     Type: String
     Default: proxiai/backend
+  AssistantRepositoryName:
+    Type: String
+    Default: proxiai/assistant
 
 Resources:
   FrontendRepository:
@@ -20,17 +23,30 @@ Resources:
       LifecyclePolicy:
         LifecyclePolicyText: |
           {
-            "rules": [{
-              "rulePriority": 1,
-              "description": "Expire untagged images after seven days",
-              "selection": {
-                "tagStatus": "untagged",
-                "countType": "sinceImagePushed",
-                "countUnit": "days",
-                "countNumber": 7
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep only five frontend releases",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPatternList": ["*"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 5
+                },
+                "action": { "type": "expire" }
               },
-              "action": { "type": "expire" }
-            }]
+              {
+                "rulePriority": 2,
+                "description": "Expire untagged images after seven days",
+                "selection": {
+                  "tagStatus": "untagged",
+                  "countType": "sinceImagePushed",
+                  "countUnit": "days",
+                  "countNumber": 7
+                },
+                "action": { "type": "expire" }
+              }
+            ]
           }
 
   BackendRepository:
@@ -43,17 +59,77 @@ Resources:
       LifecyclePolicy:
         LifecyclePolicyText: |
           {
-            "rules": [{
-              "rulePriority": 1,
-              "description": "Expire untagged images after seven days",
-              "selection": {
-                "tagStatus": "untagged",
-                "countType": "sinceImagePushed",
-                "countUnit": "days",
-                "countNumber": 7
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep only five API releases",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPrefixList": ["api-"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 5
+                },
+                "action": { "type": "expire" }
               },
-              "action": { "type": "expire" }
-            }]
+              {
+                "rulePriority": 2,
+                "description": "Keep only five worker releases",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPrefixList": ["worker-"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 5
+                },
+                "action": { "type": "expire" }
+              },
+              {
+                "rulePriority": 3,
+                "description": "Expire untagged images after seven days",
+                "selection": {
+                  "tagStatus": "untagged",
+                  "countType": "sinceImagePushed",
+                  "countUnit": "days",
+                  "countNumber": 7
+                },
+                "action": { "type": "expire" }
+              }
+            ]
+          }
+
+  AssistantRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Ref AssistantRepositoryName
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      ImageTagMutability: IMMUTABLE
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {
+            "rules": [
+              {
+                "rulePriority": 1,
+                "description": "Keep only five assistant releases",
+                "selection": {
+                  "tagStatus": "tagged",
+                  "tagPatternList": ["*"],
+                  "countType": "imageCountMoreThan",
+                  "countNumber": 5
+                },
+                "action": { "type": "expire" }
+              },
+              {
+                "rulePriority": 2,
+                "description": "Expire untagged images after seven days",
+                "selection": {
+                  "tagStatus": "untagged",
+                  "countType": "sinceImagePushed",
+                  "countUnit": "days",
+                  "countNumber": 7
+                },
+                "action": { "type": "expire" }
+              }
+            ]
           }
 
 Outputs:
@@ -61,3 +137,5 @@ Outputs:
     Value: !GetAtt FrontendRepository.RepositoryUri
   BackendRepositoryUri:
     Value: !GetAtt BackendRepository.RepositoryUri
+  AssistantRepositoryUri:
+    Value: !GetAtt AssistantRepository.RepositoryUri

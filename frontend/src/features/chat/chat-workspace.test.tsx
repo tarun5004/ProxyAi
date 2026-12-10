@@ -264,6 +264,7 @@ describe("conversation workspace loading", () => {
         fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(await screen.findByText("Sanitized answer")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Close open panel" })).not.toBeInTheDocument();
         expect(screen.getByText("ALLOW WITH MASK")).toBeInTheDocument();
         expect(screen.getByText("CONTACT INFO")).toBeInTheDocument();
         expect(screen.getByText("Applied")).toBeInTheDocument();

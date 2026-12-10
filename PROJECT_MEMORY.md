@@ -1854,3 +1854,127 @@ current deployment prerequisite or completion gate.
 - **Live boundary:** AWS CLI credentials are unavailable and CLI 2.31.3 is
   below the 2.32.0 requirement for secure `aws login`. No AWS resource was
   created or modified.
+
+## Latest Task — Request-Driven Frontend Path
+
+- **Landing path:** The exported landing site is stored in a private,
+  encrypted, versioned S3 bucket and served only through CloudFront origin
+  access control.
+- **Application path:** The existing standalone Next.js app runs in an
+  image-based Lambda through AWS Lambda Web Adapter. CloudFront invokes its
+  IAM-protected Function URL, so the Lambda URL is not a public application
+  entry point.
+- **Same-origin API:** The app distribution forwards `/api/*` and `/health/*`
+  to the Regional API Gateway. Browser code keeps the existing relative URL
+  contract and does not receive backend secrets or infrastructure origins.
+- **Caching:** Dynamic app, API, and health responses are not cached.
+  Immutable `/_next/static/*` assets use the managed optimized cache policy.
+- **Cost at the P13-05 checkpoint:** The profile included 500 frontend Lambda
+  GB-seconds and estimated USD 2.071673/month before Free Tier or credits. The
+  later P13-08 estimate supersedes this value after explicit ECR storage.
+- **Verification (2026-11-20):** focused serverless and cost tests passed
+  20/20; frontend and landing lint, typecheck, and production builds passed;
+  the full frontend suite passed 65/65 across deterministic split runs;
+  landing tests passed 6/6; deployment contract, `cfn-lint`, live read-only
+  CloudFormation validation, and the Lambda frontend Docker target passed.
+- **Test-runner note:** the default combined frontend command stays quiet while
+  importing the larger TSX suites. Split verbose runs proved this was startup
+  latency rather than a hung test worker.
+- **AWS boundary:** The AWS Free plan is active and read-only validation works.
+  No S3 bucket, CloudFront distribution, Lambda, API Gateway, or other AWS
+  resource was created or modified; live deployment remains P13-08 work.
+
+## Latest Task — Bounded Public Admin Demo Login
+
+- **Credential flow:** The former passwordless shortcut now submits only the
+  fixed `novastack` and `admin-demo@novastack.demo` identifiers plus a demo
+  password. The backend resolves the fixed identity and verifies its current
+  Argon2id hash with the existing password helper.
+- **Session boundary:** Successful authentication still issues only the
+  six-minute non-refreshable `PUBLIC_ADMIN_DEMO` access token and clears any
+  refresh cookie. No refresh record is created.
+- **Authorization:** Existing server-side middleware continues to deny every
+  admin mutation and audit export. Conversation reads remain scoped by the
+  authenticated `orgId` and owner `userId`; no cross-user permission was added.
+- **Secret handling:** The fixed email may be committed. The demo password is
+  injected through `NEXT_PUBLIC_DEMO_ADMIN_PASSWORD` during the recruiter
+  build, is never committed or logged, and is passed to Docker BuildKit as a
+  secret mount.
+- **Verification (2026-11-20):** backend build and focused public-demo tests
+  passed 4/4; frontend typecheck and focused public-demo tests passed 5/5.
+  Full release gates remain scheduled for P13-08.
+- **AWS boundary at the P13-06 checkpoint:** The runtime template exposed an
+  explicit false-by-default `PublicAdminDemoEnabled` parameter. That task did
+  not mutate AWS; later P13-08 evidence supersedes this checkpoint.
+
+## Latest Task — Public ProxiAI Knowledge Assistant
+
+- **Public boundary:** A separate Python FastAPI/Mangum Lambda answers only
+  from a curated public-safe ProxiAI corpus. It has no MongoDB, tenant, admin,
+  conversation-history, or private-document access.
+- **Grounding flow:** LangGraph validates the question, retrieves local
+  FastEmbed evidence, applies a confidence threshold, and either calls Groq
+  with bounded output or refuses. Injection and low-confidence questions make
+  zero provider calls.
+- **Cost controls:** API Gateway throttles requests. DynamoDB consumes a daily
+  budget unit only after validation and confidence gating, immediately before
+  provider execution. Provider output is capped at 280 tokens with a 15-second
+  timeout. Reserved concurrency is optional until account quota permits it.
+- **Offline cold start:** The BGE small embedding model is downloaded during
+  image build and production uses local-only model loading.
+- **Landing UI:** A responsive no-login panel sends same-origin
+  `/assistant/query` requests and displays public source titles.
+- **Verification (2026-11-20):** assistant tests passed 5/5; landing tests
+  passed 7/7; landing typecheck passed; serverless contracts passed 8/8;
+  CloudFormation lint/validation passed; the assistant image built and local
+  offline retrieval returned grounded documents above the confidence floor.
+- **AWS boundary at the P13-07 checkpoint:** This task did not mutate AWS. The
+  following P13-08 evidence records the later live deployment.
+
+## Latest Task — Phase 13 Live Deployment Progress
+
+- **2026-12-10 responsive follow-up:** The demo banner and chat now share the
+  viewport; opening policy details is optional on narrow screens. Browser checks
+  passed with mocked auth and data at phone and laptop sizes. No AWS redeploy:
+  the prior API Gateway home responded on retry, readiness returned HTTP 500
+  or timed out, and local AWS credentials could not access CloudWatch.
+
+- **Live stacks (2026-11-20):** `proxiai-serverless-registry`,
+  `proxiai-serverless-async`, `proxiai-serverless-assistant`, and
+  `proxiai-serverless-runtime` are deployed in `ap-south-1`. The runtime stack
+  is at `UPDATE_COMPLETE`; API `/health/live` and `/health/ready` return HTTP
+  200.
+- **Cold-start fix:** AWS Lambda Web Adapter now waits for `/health/ready`
+  rather than `/health/live`. This lets Express bind immediately while keeping
+  the first invocation fail-closed until MongoDB, encryption, and queue
+  dependencies are ready.
+- **Concurrency boundary:** The account currently has the minimum regional
+  concurrency quota of 10, which AWS requires to remain unreserved. Reserved
+  concurrency parameters therefore default to zero. Scale-to-zero remains
+  intact because no provisioned concurrency exists; API Gateway throttles,
+  SQS mapping limits, application budgets, and the account quota provide the
+  current bounds.
+- **Release evidence:** Backend tests passed 338/338 plus coverage and critical
+  coverage. Frontend tests passed 65/65 plus coverage. Landing tests passed
+  7/7. Assistant tests passed 5/5. Lint, typecheck, builds, isolated integration,
+  Docker targets, container contracts, CloudFormation validation, cost tests,
+  deployment contracts, and `git diff --check` passed. Production npm audits
+  report zero vulnerabilities after upgrading both Next.js applications to
+  16.4.6 and backend Mongoose to 9.11.4.
+- **Security correction:** The fixed public-demo identity is rejected by normal
+  `/auth/login`, so its public credential cannot create a standard refreshable
+  ORG_ADMIN session. CI builds the actual Lambda targets, the deployment smoke
+  verifies login, `/me`, standard-login denial, and admin-mutation denial, and
+  CloudFront's real app URL is written back to the runtime CORS configuration.
+- **Cost correction:** ECR keeps only five tagged releases per image family,
+  old landing object versions expire after seven days, and explicit ECR storage
+  raises the conservative estimate to USD 2.571673 per month.
+- **Latest AWS update:** the registry lifecycle policy, API image
+  `api-manual-20261120-p13r3`, and assistant image
+  `manual-20261120-p13r2` are deployed; all three stacks reached
+  `UPDATE_COMPLETE`.
+- **Open protected inputs:** `PROXIAI_DEMO_ADMIN_PASSWORD` is absent from the
+  local protected environment, so the demo user, frontend image, and frontend
+  stack cannot be completed safely. The configured Groq key returns HTTP 401,
+  so the controlled live assistant call remains blocked. Neither secret value
+  is stored or logged.

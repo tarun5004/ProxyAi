@@ -2652,12 +2652,16 @@ The next document should be `04_DATABASE_DESIGN.md`, created only after this TDD
 
 ## 54. Public Admin Demo Technical Contract
 
-- `POST /api/v1/auth/demo-admin` accepts only an absent or empty JSON body.
+- `POST /api/v1/auth/demo-admin` accepts a strict body containing
+  `organisationSlug`, `email`, and `password`.
 - The route is hidden with `404 NOT_FOUND` unless
   `PUBLIC_ADMIN_DEMO_ENABLED=true`.
-- The backend resolves only `novastack` and
-  `admin-demo@novastack.demo`; client identity or authorization input is
-  rejected.
+- The backend accepts only the normalized `novastack` and
+  `admin-demo@novastack.demo` identifiers, resolves that exact user, and
+  verifies the submitted password with the existing Argon2id helper. Other
+  identities fail with the same generic invalid-credentials response.
+- The fixed demo identity is rejected by normal `POST /auth/login`, even when
+  its password is correct. It can authenticate only through `/auth/demo-admin`.
 - The existing login limiter's approved `10` attempts per `15` minutes is
   reused in a separate opaque per-IP Redis namespace so public traffic cannot
   consume the private admin account limiter.
@@ -2670,5 +2674,28 @@ The next document should be `04_DATABASE_DESIGN.md`, created only after this TDD
 - All `/admin` mutation routes and audit export reject public demo sessions
   with `403 PUBLIC_DEMO_READ_ONLY`; ordinary sessions retain existing RBAC.
 - The frontend keeps the token in memory only, derives countdown state from
-  the returned expiry, clears auth state at expiry, and never embeds demo
-  credentials.
+  the returned expiry, and clears auth state at expiry. The fixed public email
+  may be shown, while the password must come from protected deployment input
+  and must never be committed or logged.
+
+## 55. Public Knowledge Assistant Technical Contract
+
+- `POST /assistant/query` accepts a strict `{ question }` body between 3 and
+  500 Unicode code points.
+- The Lambda runs FastAPI through Mangum and a bounded LangGraph flow:
+  validate -> retrieve -> confidence -> answer or refusal.
+- Retrieval uses only a bundled public-safe corpus and a local Hugging Face
+  embedding model. No database, tenant API, admin API, or chat history is
+  available to this runtime.
+- Low-confidence, out-of-scope, and prompt-injection requests return a safe
+  refusal without a provider call.
+- Answer generation uses the configured Groq model with at most 280 output
+  tokens and a 15-second provider timeout.
+- API Gateway throttles requests. After validation, retrieval, and confidence
+  gating, DynamoDB consumes one daily budget unit immediately before a provider
+  call. Refused requests consume no provider budget. Budget storage failure is
+  fail closed.
+- Reserved concurrency is optional and disabled while the new account has only
+  the minimum regional concurrency quota. No provisioned concurrency is used.
+- Logs contain safe event/category metadata only, never questions, retrieved
+  text, prompts, provider responses, keys, or user identifiers.

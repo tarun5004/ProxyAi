@@ -1649,12 +1649,13 @@ The design is sufficiently detailed to begin repository setup and the later Tech
 
 ## 26. Zero-Cost Public Admin Demo Session
 
-The zero-cost recruiter demo may expose a one-click public admin session only
-when `PUBLIC_ADMIN_DEMO_ENABLED=true`. The API resolves the fixed trusted
-`novastack` / `admin-demo@novastack.demo` identity from MongoDB and issues a
-six-minute access token marked `PUBLIC_ADMIN_DEMO`. It accepts no tenant,
-identity, role, permission, or password input and creates no refresh-token
-record or persistent browser session.
+The zero-cost recruiter demo exposes a credential-based admin login only when
+`PUBLIC_ADMIN_DEMO_ENABLED=true`. The client may submit only the fixed
+`novastack` / `admin-demo@novastack.demo` identity and its password. The API
+normalizes and verifies those values against the current MongoDB record with
+the approved Argon2id helper, then issues a six-minute access token marked
+`PUBLIC_ADMIN_DEMO`. It accepts no client-selected tenant, role, or permission
+and creates no refresh-token record or persistent browser session.
 
 The public demo uses the existing login rate-limit window and attempt count in
 an isolated opaque per-IP Redis namespace. Current database user,
@@ -1662,9 +1663,25 @@ organisation, role, and permission state remain authoritative on every
 request. Read-only admin pages and normal owner-scoped chat remain available,
 but every privileged admin mutation and audit export is rejected by backend
 authorization with `PUBLIC_DEMO_READ_ONLY`. Standard password-authenticated
-`ORG_ADMIN` sessions are unchanged.
+`ORG_ADMIN` sessions are unchanged except for this fixed public-demo identity:
+`POST /auth/login` always rejects it, so the same public password cannot create
+a normal refreshable administrator session.
 
 The frontend checks `/health/ready` before requesting the session, polls every
 four seconds for at most two minutes, and starts its countdown only from the
-backend-issued expiry after successful authentication. The countdown is UX;
-JWT expiry is authoritative.
+backend-issued expiry after successful authentication. The fixed email may be
+committed, but the demo password comes from protected deployment input and is
+never committed or logged. The countdown is UX; JWT expiry is authoritative.
+
+## 27. Public ProxiAI Knowledge Assistant
+
+The public landing page exposes a small unauthenticated assistant that answers
+only questions about ProxiAI. A separate Python FastAPI and LangGraph Lambda
+performs strict input validation, retrieves from a bundled public-safe corpus,
+checks retrieval confidence, and either generates a grounded answer or refuses.
+
+The assistant has no MongoDB, tenant API, admin API, conversation-history, or
+private document access. A local Hugging Face embedding model is packaged in
+the Lambda image. API Gateway throttling, a DynamoDB daily request budget,
+bounded provider tokens, a short timeout, and reserved concurrency limit cost
+and abuse. Prompts and answers are never logged.

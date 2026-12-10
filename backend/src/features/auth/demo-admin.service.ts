@@ -10,28 +10,31 @@ import {
 import { appendAudit } from "../audit/audit.service.js";
 import { buildAuditMetadata } from "../audit/audit.metadata.js";
 import { USER_PERMISSIONS_BY_ROLE } from "../users/user.types.js";
+import { verifyPassword } from "../../shared/security/password.js";
 import { createSafeAuthProfile } from "./auth-profile.js";
 import {
     findOrganisationForLogin,
-    findUserByOrgIdAndEmailNormalized,
+    findUserForLogin,
 } from "./auth.repository.js";
-import type { PublicAdminDemoResult } from "./auth.types.js";
+import type { LoginInput, PublicAdminDemoResult } from "./auth.types.js";
 import { createPublicAdminDemoAccessToken } from "./token.service.js";
 
 interface DemoAdminDependencies {
     readonly appendAudit: typeof appendAudit;
     readonly createAccessToken: typeof createPublicAdminDemoAccessToken;
     readonly findOrganisation: typeof findOrganisationForLogin;
-    readonly findUser: typeof findUserByOrgIdAndEmailNormalized;
+    readonly findUser: typeof findUserForLogin;
     readonly randomUUID: typeof randomUUID;
+    readonly verifyPassword: typeof verifyPassword;
 }
 
 const defaultDependencies: DemoAdminDependencies = {
     appendAudit,
     createAccessToken: createPublicAdminDemoAccessToken,
     findOrganisation: findOrganisationForLogin,
-    findUser: findUserByOrgIdAndEmailNormalized,
+    findUser: findUserForLogin,
     randomUUID,
+    verifyPassword,
 };
 
 function unavailableError(): AppError {
@@ -42,11 +45,20 @@ function unavailableError(): AppError {
     );
 }
 
+function invalidCredentialsError(): AppError {
+    return new AppError(
+        401,
+        "INVALID_CREDENTIALS",
+        "Invalid email or password.",
+    );
+}
+
 export function createDemoAdminService(
     dependencies: DemoAdminDependencies = defaultDependencies,
 ) {
     return {
         async start(
+            input: LoginInput,
             log: Logger,
             requestId: string,
         ): Promise<PublicAdminDemoResult> {
@@ -81,8 +93,35 @@ export function createDemoAdminService(
                 || user.status !== "ACTIVE"
                 || user.role !== "ORG_ADMIN"
                 || !permissionsAreCanonical
+                || !user.passwordHash
             ) {
                 throw unavailableError();
+            }
+
+            let passwordMatches: boolean;
+
+            try {
+                passwordMatches = await dependencies.verifyPassword(
+                    user.passwordHash,
+                    input.password,
+                );
+            } catch {
+                throw unavailableError();
+            }
+
+            const identityMatches =
+                input.organisationSlug === DEMO_ORGANISATION.slug
+                && input.emailNormalized === DEMO_PRIVATE_ADMIN.email;
+
+            if (!identityMatches || !passwordMatches) {
+                log.warn(
+                    {
+                        event: "auth.demo_admin_failed",
+                        reasonCode: "INVALID_CREDENTIALS",
+                    },
+                    "Public admin demo login failed",
+                );
+                throw invalidCredentialsError();
             }
 
             const sessionId = dependencies.randomUUID();

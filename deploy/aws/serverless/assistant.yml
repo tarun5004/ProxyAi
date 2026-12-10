@@ -1,0 +1,190 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ProxiAI bounded public knowledge assistant
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  AssistantImageUri:
+    Type: String
+    Description: Immutable ECR image URI for the assistant Lambda
+  RuntimeSecretId:
+    Type: String
+    NoEcho: true
+    Description: Secrets Manager secret containing GROQ_API_KEY
+  CommitSha:
+    Type: String
+    Default: unknown
+  GroqModel:
+    Type: String
+    Default: openai/gpt-oss-20b
+  AssistantReservedConcurrency:
+    Type: Number
+    Default: 0
+    AllowedValues:
+      - 0
+      - 1
+    Description: Use 1 after the account Lambda concurrency quota permits reservation
+
+Conditions:
+  UseReservedConcurrency: !Equals [!Ref AssistantReservedConcurrency, 1]
+
+Resources:
+  AssistantBudgetTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  AssistantLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-assistant"
+      RetentionInDays: 7
+
+  AssistantRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: assistant-runtime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${AssistantLogGroup.Arn}:*"
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !GetAtt AssistantBudgetTable.Arn
+
+  AssistantFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AssistantLogGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Answers public ProxiAI questions only when requested.
+        must: Keep one reserved concurrency slot, offline embeddings, and a daily budget.
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-assistant"
+      PackageType: Image
+      Code:
+        ImageUri: !Ref AssistantImageUri
+      Role: !GetAtt AssistantRole.Arn
+      MemorySize: 1024
+      Timeout: 30
+      ReservedConcurrentExecutions: !If
+        - UseReservedConcurrency
+        - !Ref AssistantReservedConcurrency
+        - !Ref AWS::NoValue
+      Environment:
+        Variables:
+          ASSISTANT_BUDGET_TABLE: !Ref AssistantBudgetTable
+          ASSISTANT_DAILY_LIMIT: "200"
+          ASSISTANT_PROVIDER_TIMEOUT_SECONDS: "15"
+          COMMIT_SHA: !Ref CommitSha
+          FASTEMBED_CACHE_PATH: /var/task/model-cache
+          FASTEMBED_OFFLINE: "true"
+          GROQ_API_KEY: !Sub "{{resolve:secretsmanager:${RuntimeSecretId}:SecretString:GROQ_API_KEY}}"
+          GROQ_MODEL: !Ref GroqModel
+          HF_HUB_OFFLINE: "1"
+
+  AssistantApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub "${AWS::StackName}-assistant"
+      Description: ProxiAI public assistant API
+      EndpointConfiguration:
+        Types:
+          - REGIONAL
+
+  ProxyResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref AssistantApi
+      ParentId: !GetAtt AssistantApi.RootResourceId
+      PathPart: "{proxy+}"
+
+  RootMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AssistantApi
+      ResourceId: !GetAtt AssistantApi.RootResourceId
+      HttpMethod: ANY
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AssistantFunction.Arn}/invocations"
+
+  ProxyMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref AssistantApi
+      ResourceId: !Ref ProxyResource
+      HttpMethod: ANY
+      AuthorizationType: NONE
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AssistantFunction.Arn}/invocations"
+
+  AssistantInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AssistantFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${AssistantApi}/*/*/*"
+
+  AssistantDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - RootMethod
+      - ProxyMethod
+    Properties:
+      RestApiId: !Ref AssistantApi
+      Description: !Sub "ProxiAI assistant ${CommitSha}"
+
+  AssistantStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref AssistantApi
+      DeploymentId: !Ref AssistantDeployment
+      StageName: prod
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingBurstLimit: 2
+          ThrottlingRateLimit: 1
+
+Outputs:
+  AssistantEndpoint:
+    Value: !Sub "https://${AssistantApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod"
+  AssistantOriginDomainName:
+    Value: !Sub "${AssistantApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+  AssistantFunctionName:
+    Value: !Ref AssistantFunction
+  AssistantBudgetTableName:
+    Value: !Ref AssistantBudgetTable

@@ -1,0 +1,393 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: ProxiAI static landing and request-driven Next.js frontend
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+
+Parameters:
+  FrontendImageUri:
+    Type: String
+    Description: Immutable ECR image URI for the Next.js Lambda target
+  ApiOriginDomainName:
+    Type: String
+    Description: API Gateway hostname without scheme or path
+    AllowedPattern: "^[a-z0-9-]+\\.execute-api\\.[a-z0-9-]+\\.amazonaws\\.com$"
+  ApiOriginPath:
+    Type: String
+    Default: /prod
+    Description: API Gateway stage path
+    AllowedPattern: "^/[A-Za-z0-9_-]+$"
+  AssistantOriginDomainName:
+    Type: String
+    Description: Public assistant API Gateway hostname without scheme or path
+    AllowedPattern: "^[a-z0-9-]+\\.execute-api\\.[a-z0-9-]+\\.amazonaws\\.com$"
+  AssistantOriginPath:
+    Type: String
+    Default: /prod
+    AllowedPattern: "^/[A-Za-z0-9_-]+$"
+  CommitSha:
+    Type: String
+    Default: unknown
+  FrontendReservedConcurrency:
+    Type: Number
+    Default: 0
+    AllowedValues:
+      - 0
+      - 2
+    Description: Use 2 after the account Lambda concurrency quota permits reservation
+
+Conditions:
+  UseFrontendReservedConcurrency: !Equals [!Ref FrontendReservedConcurrency, 2]
+
+Resources:
+  LandingBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Stores the exported recruiter landing without public bucket access.
+        must: Keep encryption, versioning, and every public-access block enabled.
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: RemoveOldLandingVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  LandingOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Description: Private access from CloudFront to the landing bucket
+        Name: !Sub "${AWS::StackName}-landing"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  LandingDistribution:
+    Type: AWS::CloudFront::Distribution
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Serves the static recruiter landing without always-on compute.
+        must: Keep the S3 origin private and redirect every viewer to HTTPS.
+    Properties:
+      DistributionConfig:
+        Comment: !Sub "ProxiAI landing ${CommitSha}"
+        CacheBehaviors:
+          - AllowedMethods:
+              - DELETE
+              - GET
+              - HEAD
+              - OPTIONS
+              - PATCH
+              - POST
+              - PUT
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            Compress: true
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            PathPattern: "/assistant/*"
+            TargetOriginId: public-assistant
+            ViewerProtocolPolicy: redirect-to-https
+        DefaultCacheBehavior:
+          AllowedMethods:
+            - GET
+            - HEAD
+          CachedMethods:
+            - GET
+            - HEAD
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          Compress: true
+          TargetOriginId: landing-s3
+          ViewerProtocolPolicy: redirect-to-https
+        DefaultRootObject: index.html
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        Origins:
+          - DomainName: !GetAtt LandingBucket.RegionalDomainName
+            Id: landing-s3
+            OriginAccessControlId: !GetAtt LandingOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+          - CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+            DomainName: !Ref AssistantOriginDomainName
+            Id: public-assistant
+            OriginPath: !Ref AssistantOriginPath
+        PriceClass: PriceClass_200
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  LandingBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LandingBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt LandingBucket.Arn
+              - !Sub "${LandingBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+          - Sid: AllowCloudFrontRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${LandingBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${LandingDistribution}"
+
+  FrontendLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-frontend"
+      RetentionInDays: 7
+
+  FrontendFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: frontend-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "${FrontendLogGroup.Arn}:*"
+
+  FrontendFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: FrontendLogGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Runs the existing dynamic Next.js application only when requested.
+        must: Enable reserved concurrency after the account quota permits it and do not add application secrets.
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-frontend"
+      PackageType: Image
+      Code:
+        ImageUri: !Ref FrontendImageUri
+      Role: !GetAtt FrontendFunctionRole.Arn
+      MemorySize: 512
+      Timeout: 30
+      ReservedConcurrentExecutions: !If
+        - UseFrontendReservedConcurrency
+        - !Ref FrontendReservedConcurrency
+        - !Ref AWS::NoValue
+      Environment:
+        Variables:
+          HOSTNAME: 0.0.0.0
+          NODE_ENV: production
+          NEXT_TELEMETRY_DISABLED: "1"
+          PORT: "3000"
+
+  FrontendFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      InvokeMode: RESPONSE_STREAM
+      TargetFunctionArn: !GetAtt FrontendFunction.Arn
+
+  FrontendOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Description: Signed CloudFront access to the frontend Lambda URL
+        Name: !Sub "${AWS::StackName}-frontend"
+        OriginAccessControlOriginType: lambda
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  AppDistribution:
+    Type: AWS::CloudFront::Distribution
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Keeps browser API calls same-origin while the frontend scales to zero.
+        must: Disable dynamic caching and never forward the viewer Host header.
+    Properties:
+      DistributionConfig:
+        CacheBehaviors:
+          - AllowedMethods:
+              - DELETE
+              - GET
+              - HEAD
+              - OPTIONS
+              - PATCH
+              - POST
+              - PUT
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            Compress: true
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            PathPattern: "/api/*"
+            TargetOriginId: application-api
+            ViewerProtocolPolicy: redirect-to-https
+          - AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            Compress: true
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            PathPattern: "/health/*"
+            TargetOriginId: application-api
+            ViewerProtocolPolicy: redirect-to-https
+          - AllowedMethods:
+              - DELETE
+              - GET
+              - HEAD
+              - OPTIONS
+              - PATCH
+              - POST
+              - PUT
+            CachedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            Compress: true
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            PathPattern: "/assistant/*"
+            TargetOriginId: public-assistant
+            ViewerProtocolPolicy: redirect-to-https
+          - AllowedMethods:
+              - GET
+              - HEAD
+            CachedMethods:
+              - GET
+              - HEAD
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            Compress: true
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            PathPattern: "/_next/static/*"
+            TargetOriginId: application-frontend
+            ViewerProtocolPolicy: redirect-to-https
+        Comment: !Sub "ProxiAI application ${CommitSha}"
+        DefaultCacheBehavior:
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          Compress: true
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          TargetOriginId: application-frontend
+          ViewerProtocolPolicy: redirect-to-https
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        Origins:
+          - CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+            DomainName: !Select
+              - 2
+              - !Split
+                - "/"
+                - !GetAtt FrontendFunctionUrl.FunctionUrl
+            Id: application-frontend
+            OriginAccessControlId: !GetAtt FrontendOriginAccessControl.Id
+          - CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+            DomainName: !Ref ApiOriginDomainName
+            Id: application-api
+            OriginPath: !Ref ApiOriginPath
+          - CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+            DomainName: !Ref AssistantOriginDomainName
+            Id: public-assistant
+            OriginPath: !Ref AssistantOriginPath
+        PriceClass: PriceClass_200
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+
+  AllowCloudFrontFunctionUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref FrontendFunction
+      FunctionUrlAuthType: AWS_IAM
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${AppDistribution}"
+
+  AllowCloudFrontFunction:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FrontendFunction
+      InvokedViaFunctionUrl: true
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${AppDistribution}"
+
+Outputs:
+  LandingBucketName:
+    Value: !Ref LandingBucket
+  LandingDistributionId:
+    Value: !Ref LandingDistribution
+  LandingUrl:
+    Value: !Sub "https://${LandingDistribution.DomainName}"
+  AppDistributionId:
+    Value: !Ref AppDistribution
+  AppUrl:
+    Value: !Sub "https://${AppDistribution.DomainName}"
+  FrontendFunctionName:
+    Value: !Ref FrontendFunction

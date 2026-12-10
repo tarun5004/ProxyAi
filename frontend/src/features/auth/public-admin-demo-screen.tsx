@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, CircleNotch, ShieldCheck } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ import { useAuth } from "./auth-provider";
 export const DEMO_HEALTH_POLL_INTERVAL_MS = 4_000;
 export const DEMO_HEALTH_ATTEMPT_TIMEOUT_MS = DEMO_HEALTH_POLL_INTERVAL_MS;
 export const DEMO_WAKE_TIMEOUT_MS = 120_000;
+const DEMO_ORGANISATION_SLUG = "novastack";
+const DEMO_ADMIN_EMAIL = "admin-demo@novastack.demo";
 
 type WakePhase = "idle" | "waking" | "ready" | "error";
 
@@ -130,10 +132,12 @@ export function PublicAdminDemoScreen({
     const router = useRouter();
     const abortController = useRef<AbortController | null>(null);
     const [phase, setPhase] = useState<WakePhase>("idle");
+    const [password, setPassword] = useState("");
 
     useEffect(() => () => abortController.current?.abort(), []);
 
-    async function startDemo() {
+    async function startDemo(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
         abortController.current?.abort();
         const controller = new AbortController();
         abortController.current = controller;
@@ -150,7 +154,11 @@ export function PublicAdminDemoScreen({
             }
 
             setPhase("ready");
-            await auth.startPublicAdminDemo();
+            await auth.startPublicAdminDemo({
+                organisationSlug: DEMO_ORGANISATION_SLUG,
+                email: DEMO_ADMIN_EMAIL,
+                password,
+            });
             router.replace("/admin");
         } catch {
             if (!controller.signal.aborted) {
@@ -163,7 +171,7 @@ export function PublicAdminDemoScreen({
 
     return (
         <main className="grid min-h-dvh place-items-center bg-app-bg px-5 py-8">
-            <section className="grid w-full max-w-lg justify-items-center gap-7 rounded-2xl border border-border-default bg-surface px-8 py-10 text-center shadow-soft sm:px-12">
+            <section className="grid w-full min-w-0 max-w-lg justify-items-center gap-5 rounded-2xl border border-border-default bg-surface px-4 py-6 text-center shadow-soft sm:gap-7 sm:px-12 sm:py-10">
                 <Link
                     className="rounded focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-brand/25"
                     href="/"
@@ -180,9 +188,42 @@ export function PublicAdminDemoScreen({
                         {expired ? "Your demo session has expired." : "Public Admin Demo"}
                     </h1>
                     <p className="max-w-md text-sm leading-6 text-text-soft">
-                        Explore current read-only admin data and the governed chat workflow. No administrator password is shared or stored in this page.
+                        Explore how ProxiAI checks AI chat messages and shows policy decisions. The six-minute demo lets you view admin settings without changing them.
                     </p>
                 </div>
+
+                <form
+                    className="grid w-full gap-4 text-left"
+                    onSubmit={(event) => void startDemo(event)}
+                >
+                    <label className="grid gap-1.5 text-sm font-medium text-text-primary">
+                        Organisation slug
+                        <input
+                            className="min-h-11 rounded-lg border border-border-default bg-app-bg px-3 text-text-soft"
+                            value={DEMO_ORGANISATION_SLUG}
+                            readOnly
+                        />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-medium text-text-primary">
+                        Email
+                        <input
+                            className="min-h-11 rounded-lg border border-border-default bg-app-bg px-3 text-text-soft"
+                            type="email"
+                            value={DEMO_ADMIN_EMAIL}
+                            readOnly
+                        />
+                    </label>
+                    <label className="grid gap-1.5 text-sm font-medium text-text-primary">
+                        Password
+                        <input
+                            className="min-h-11 rounded-lg border border-border-default bg-surface px-3 text-text-primary focus:border-brand focus:outline-none"
+                            type="password"
+                            value={password}
+                            onChange={(event) => setPassword(event.target.value)}
+                            autoComplete="off"
+                            required
+                        />
+                    </label>
 
                 <div className="min-h-13 text-sm text-text-soft" aria-live="polite">
                     {phase === "waking" ? (
@@ -209,15 +250,16 @@ export function PublicAdminDemoScreen({
                     ) : null}
                 </div>
 
-                <Button
-                    className="inline-flex min-h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-brand px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                    type="button"
-                    loading={busy}
-                    onClick={() => void startDemo()}
-                >
-                    {expired ? "Start another demo" : "Open Admin Demo"}
-                    <ArrowRight size={16} weight="bold" aria-hidden="true" />
-                </Button>
+                    <Button
+                        className="inline-flex min-h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-brand px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                        type="submit"
+                        loading={busy}
+                        disabled={busy || password.length === 0}
+                    >
+                        {expired ? "Login again" : "Login to Admin Demo"}
+                        <ArrowRight size={16} weight="bold" aria-hidden="true" />
+                    </Button>
+                </form>
 
                 <Link className="inline-flex items-center gap-2 text-sm font-medium text-text-soft hover:text-text-primary" href="/login">
                     <ArrowLeft size={16} aria-hidden="true" />

@@ -1,10 +1,13 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import HomePage from "@/app/page";
 import releaseEvidence from "@/content/release-evidence.json";
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
 
 describe("standalone recruiter landing", () => {
     it("renders the grounded product story and permanent handoff links", () => {
@@ -82,5 +85,31 @@ describe("standalone recruiter landing", () => {
 
         expect(maskButton).toHaveAttribute("aria-pressed", "true");
         expect(policyStep).toHaveClass("bg-brand-50");
+    });
+
+    it("opens a public assistant and sends same-origin questions", async () => {
+        const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            new Response(JSON.stringify({
+                answer: "ProxiAI checks policy before provider routing.",
+                confidence: 0.91,
+                refused: false,
+                sources: [{ title: "Request lifecycle", section: "request-lifecycle" }],
+            }), { status: 200 }),
+        );
+        render(<HomePage />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Ask ProxiAI" }));
+        fireEvent.change(screen.getByLabelText("Question about ProxiAI"), {
+            target: { value: "How does ProxiAI enforce policy?" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Send question" }));
+
+        await waitFor(() => {
+            expect(screen.getByText(/checks policy before provider routing/i)).toBeInTheDocument();
+        });
+        expect(fetchMock).toHaveBeenCalledWith(
+            "/assistant/query",
+            expect.objectContaining({ method: "POST" }),
+        );
     });
 });

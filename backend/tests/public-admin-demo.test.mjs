@@ -44,6 +44,7 @@ const sessionId = randomUUID();
 
 test("public demo service resolves only the fixed active admin identity", async () => {
     const lookups = [];
+    const passwordCandidates = [];
     const service = createDemoAdminService({
         async appendAudit() {},
         async createAccessToken(input) {
@@ -79,14 +80,25 @@ test("public demo service resolves only the fixed active admin identity", async 
                 role: "ORG_ADMIN",
                 permissions: [...USER_PERMISSIONS_BY_ROLE.ORG_ADMIN],
                 status: "ACTIVE",
+                passwordHash: "$argon2id$demo-hash",
             };
         },
         randomUUID() {
             return sessionId;
         },
+        async verifyPassword(storedHash, candidatePassword) {
+            assert.equal(storedHash, "$argon2id$demo-hash");
+            passwordCandidates.push(candidatePassword);
+            return candidatePassword === "valid-demo-password";
+        },
     });
 
     const result = await service.start(
+        {
+            organisationSlug: DEMO_ORGANISATION.slug,
+            emailNormalized: DEMO_PRIVATE_ADMIN.email,
+            password: "valid-demo-password",
+        },
         { error() {}, info() {}, warn() {} },
         "request-public-demo",
     );
@@ -100,7 +112,22 @@ test("public demo service resolves only the fixed active admin identity", async 
         result.user.permissions,
         USER_PERMISSIONS_BY_ROLE.ORG_ADMIN,
     );
+    assert.deepEqual(passwordCandidates, ["valid-demo-password"]);
     assert.equal(JSON.stringify(result).includes("password"), false);
+
+    await assert.rejects(
+        service.start(
+            {
+                organisationSlug: DEMO_ORGANISATION.slug,
+                emailNormalized: "attacker@example.com",
+                password: "valid-demo-password",
+            },
+            { error() {}, info() {}, warn() {} },
+            "request-wrong-demo-identity",
+        ),
+        (error) => error.statusCode === 401
+            && error.code === "INVALID_CREDENTIALS",
+    );
 });
 
 test("public demo token is marked, expires within six minutes, and expires normally", async () => {
@@ -147,7 +174,7 @@ test("public demo token is marked, expires within six minutes, and expires norma
     assert.equal(await verifyAccessToken(expiredToken), null);
 });
 
-test("public demo controller rejects client input and never creates refresh state", async () => {
+test("public demo controller validates fixed login input and never creates refresh state", async () => {
     let serviceCalls = 0;
     let limiterCalls = 0;
     const disabledHandler = createDemoAdminHandler({
@@ -171,8 +198,13 @@ test("public demo controller rejects client input and never creates refresh stat
             },
         },
         service: {
-            async start() {
+            async start(input) {
                 serviceCalls += 1;
+                assert.deepEqual(input, {
+                    organisationSlug: DEMO_ORGANISATION.slug,
+                    emailNormalized: DEMO_PRIVATE_ADMIN.email,
+                    password: "valid-demo-password",
+                });
                 return {
                     accessToken: "opaque-access-token",
                     expiresAt: "2026-08-22T12:06:00.000Z",
@@ -184,7 +216,14 @@ test("public demo controller rejects client input and never creates refresh stat
     });
 
     await assert.rejects(
-        handler({ body: { email: "attacker@example.com" } }, {}),
+        handler({
+            body: {
+                organisationSlug: DEMO_ORGANISATION.slug,
+                email: DEMO_PRIVATE_ADMIN.email,
+                password: "valid-demo-password",
+                role: "ORG_ADMIN",
+            },
+        }, {}),
         (error) => error.statusCode === 400
             && error.code === "VALIDATION_ERROR",
     );
@@ -195,7 +234,11 @@ test("public demo controller rejects client input and never creates refresh stat
     const clearedCookies = [];
     await handler(
         {
-            body: {},
+            body: {
+                organisationSlug: DEMO_ORGANISATION.slug,
+                email: DEMO_PRIVATE_ADMIN.email,
+                password: "valid-demo-password",
+            },
             ip: "127.0.0.1",
             log: { error() {}, info() {}, warn() {} },
             requestId: "request-public-demo",

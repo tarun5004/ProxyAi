@@ -11,6 +11,7 @@ import { ProductSurfaces } from "@/features/landing/components/product-surfaces"
 import { ReleaseEvidence } from "@/features/landing/components/release-evidence";
 import { ReliabilitySection } from "@/features/landing/components/reliability-section";
 import { TechnicalHero } from "@/features/landing/components/technical-hero";
+import { PublicAssistant } from "@/features/assistant/public-assistant";
 
 export default function HomePage() {
     return (
@@ -30,6 +31,7 @@ export default function HomePage() {
                 <FinalCta />
             </main>
             <LandingFooter />
+            <PublicAssistant />
         </div>
     );
 }

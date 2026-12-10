@@ -1,20 +1,14 @@
 import type { Request, Response } from "express";
-import { z } from "zod";
-
 import { env } from "../../config/env.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { createSuccessResponse } from "../../shared/responses/api-response.js";
 import { demoAdminService } from "./demo-admin.service.js";
+import { loginRequestSchema } from "./login.schema.js";
 import { publicDemoRateLimiter } from "./login-rate-limit.service.js";
 import {
     getRefreshCookieClearOptions,
     REFRESH_COOKIE_NAME,
 } from "./refresh-token.service.js";
-
-const demoAdminBodySchema = z.union([
-    z.undefined(),
-    z.strictObject({}),
-]);
 
 interface DemoAdminControllerDependencies {
     readonly enabled: boolean;
@@ -37,7 +31,7 @@ export function createDemoAdminHandler(
             throw new AppError(404, "NOT_FOUND", "Resource not found.");
         }
 
-        const parsedBody = demoAdminBodySchema.safeParse(request.body);
+        const parsedBody = loginRequestSchema.safeParse(request.body);
 
         if (!parsedBody.success) {
             throw new AppError(
@@ -55,6 +49,7 @@ export function createDemoAdminHandler(
         });
 
         const result = await dependencies.service.start(
+            parsedBody.data,
             request.log,
             request.requestId,
         );

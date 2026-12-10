@@ -305,8 +305,8 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
     return (
         <main className="min-h-dvh bg-surface-soft">
             <header className="sticky top-0 z-20 border-b border-border-default bg-white/95 backdrop-blur">
-                <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-4 px-5 py-4 sm:px-8">
-                    <div className="flex items-center gap-5">
+                <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-8">
+                    <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-5">
                         <BrandLogo compact />
                         <span className="hidden h-7 w-px bg-border-default sm:block" />
                         <div>
@@ -328,7 +328,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
                 </div>
             </header>
 
-            <div className="mx-auto grid max-w-[1480px] gap-6 px-5 py-7 sm:px-8 lg:grid-cols-[210px_minmax(0,1fr)]">
+            <div className="mx-auto grid max-w-[1480px] grid-cols-[minmax(0,1fr)] gap-6 px-5 py-7 sm:px-8 lg:grid-cols-[210px_minmax(0,1fr)]">
                 <nav className="flex gap-2 overflow-x-auto lg:grid lg:content-start" aria-label="Admin sections">
                     {tabs.map((item) => (
                         <button

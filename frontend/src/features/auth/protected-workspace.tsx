@@ -45,7 +45,7 @@ export function ProtectedWorkspace({ children }: Readonly<{ children: ReactNode 
     }
 
     return (
-        <>
+        <div className="flex h-dvh flex-col">
             {auth.context?.sessionMode === "PUBLIC_ADMIN_DEMO"
             && auth.demoExpiresAt ? (
                 <PublicAdminDemoBanner
@@ -53,7 +53,7 @@ export function ProtectedWorkspace({ children }: Readonly<{ children: ReactNode 
                     onExpire={auth.expirePublicDemo}
                 />
                 ) : null}
-            {children}
-        </>
+            <div className="min-h-0 flex-1">{children}</div>
+        </div>
     );
 }

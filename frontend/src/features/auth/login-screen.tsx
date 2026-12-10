@@ -52,7 +52,7 @@ export function LoginScreen({ initialValues }: LoginScreenProps) {
     }
 
     return (
-        <main className="grid min-h-dvh place-items-center bg-app-bg px-5 py-8 max-[520px]:items-start max-[520px]:pt-[10vh]">
+        <main className="grid min-h-dvh place-items-center bg-app-bg px-5 py-8 max-[520px]:items-start">
             <section
                 className="grid w-full max-w-[430px] justify-items-center gap-[30px] rounded-[18px] border border-border-default bg-surface px-10 pt-12 pb-11 shadow-soft max-[520px]:border-0 max-[520px]:px-2 max-[520px]:py-6 max-[520px]:shadow-none"
                 aria-labelledby="login-title"
@@ -71,8 +71,8 @@ export function LoginScreen({ initialValues }: LoginScreenProps) {
                     >
                         Welcome back
                     </h1>
-                    <p className="m-0 text-sm text-text-soft">
-                        Sign in to your organisation workspace
+                    <p className="m-0 text-sm leading-6 text-text-soft">
+                        Sign in to your organisation’s AI chat. ProxiAI checks messages against your organisation’s data rules before sending them to an AI provider.
                     </p>
                     {initialValues ? (
                         <p className="m-0 text-xs leading-5 text-text-muted">

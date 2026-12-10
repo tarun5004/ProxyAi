@@ -2760,10 +2760,16 @@ Starts the optional zero-cost recruiter admin demo. The endpoint is available
 only when `PUBLIC_ADMIN_DEMO_ENABLED=true`; otherwise it returns the standard
 `404 NOT_FOUND` envelope.
 
-The request body must be absent or `{}`. Additional properties are rejected.
-The backend resolves the fixed trusted `novastack` organisation and
-`admin-demo@novastack.demo` user. It never accepts `orgId`, organisation slug,
-email, role, permissions, or password from the client.
+The strict request body contains `organisationSlug`, `email`, and `password`.
+The backend accepts only normalized `novastack` and
+`admin-demo@novastack.demo` identifiers and verifies the password against the
+current Argon2id hash. It never accepts `orgId`, role, or permissions from the
+client. Wrong identifiers and wrong passwords use the same generic
+`401 INVALID_CREDENTIALS` response.
+
+The same fixed demo identity is always rejected by `POST /auth/login`, even
+with the correct password. This prevents the public credential from creating a
+normal refreshable administrator session.
 
 Success returns the standard envelope with `accessToken`,
 `expiresInSeconds: 360`, authoritative ISO `expiresAt`, and the safe user
@@ -2776,3 +2782,19 @@ Public demo sessions may use approved read-only admin APIs and owner-scoped
 chat. Privileged admin mutations and audit export return `403` with code
 `PUBLIC_DEMO_READ_ONLY` and the safe message "Administrative changes are
 disabled in public demo mode."
+
+## 41. Public Knowledge Assistant
+
+### POST `/assistant/query`
+
+Accepts `{ "question": string }` with 3 to 500 Unicode code points. The route
+is public, stores no conversation history, and reads only the bundled public
+ProxiAI corpus.
+
+Success returns `{ answer, confidence, refused, sources }`. Each source exposes
+only a public title and section identifier. Out-of-scope or low-confidence
+questions return `200` with `refused: true` and a safe explanation. Validation
+failures return `422`, exhausted daily budget returns `429`, and dependency
+failure returns a generic `503`. Prompts, answers, and provider payloads are
+never included in errors or logs. The daily budget is consumed only after
+validation and confidence gating, immediately before provider execution.

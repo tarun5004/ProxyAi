@@ -13,8 +13,8 @@ const navigationItems = [
 
 export function LandingHeader() {
     return (
-        <header className="relative z-30 mx-auto flex h-20 w-full max-w-295 items-center justify-between px-6 sm:h-24 lg:px-8">
-            <Link href="/" aria-label="ProxiAI home">
+        <header className="relative z-30 mx-auto flex h-20 w-full max-w-295 items-center justify-between gap-2 px-5 sm:h-24 sm:px-6 lg:px-8">
+            <Link className="mr-auto min-w-0 md:mr-0" href="/" aria-label="ProxiAI home">
                 <BrandLogo compact />
             </Link>
 
@@ -31,7 +31,7 @@ export function LandingHeader() {
             </nav>
 
             <Link
-                className="hidden min-h-10 items-center rounded-lg bg-brand px-5 text-xs font-semibold text-white shadow-[0_8px_20px_rgb(11_143_56_/_16%)] transition-colors duration-200 hover:bg-brand-dark focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand/25 md:inline-flex"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-brand px-4 text-xs font-semibold text-white shadow-[0_8px_20px_rgb(11_143_56_/_16%)] transition-colors duration-200 hover:bg-brand-dark focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand/25 sm:px-5"
                 href="/login"
             >
                 Log in
@@ -55,9 +55,6 @@ export function LandingHeader() {
                             {item.label}
                         </a>
                     ))}
-                    <Link className="mt-1 rounded-lg bg-brand px-3 py-2.5 text-center font-semibold text-white" href="/login">
-                        Log in
-                    </Link>
                 </nav>
             </details>
         </header>

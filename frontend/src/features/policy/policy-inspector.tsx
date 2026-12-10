@@ -24,7 +24,7 @@ export function PolicyInspector(props: PolicyInspectorProps) {
     const categories = props.policy?.categories ?? [];
 
     return (
-        <aside className={`flex min-w-0 flex-col gap-3.5 overflow-y-auto border-l border-border-default bg-surface px-[18px] pt-7 pb-[22px] max-[1280px]:fixed max-[1280px]:inset-y-0 max-[1280px]:right-0 max-[1280px]:z-45 max-[1280px]:w-[min(90vw,360px)] max-[1280px]:shadow-[-18px_0_48px_rgb(8_22_14_/_12%)] max-[1280px]:transition-transform max-[1280px]:duration-200 ${props.open ? "max-[1280px]:translate-x-0" : "max-[1280px]:translate-x-[105%]"}`}>
+        <aside className={`flex min-w-0 flex-col gap-3.5 overflow-y-auto border-l border-border-default bg-surface px-[18px] pt-7 pb-[22px] max-[1280px]:absolute max-[1280px]:inset-y-0 max-[1280px]:right-0 max-[1280px]:z-45 max-[1280px]:w-[min(90vw,360px)] max-[1280px]:shadow-[-18px_0_48px_rgb(8_22_14_/_12%)] ${props.open ? "" : "max-[1280px]:invisible"}`}>
             <header className="flex min-h-[47px] items-center justify-between border-b border-border-default">
                 <div className="grid gap-[3px]">
                     <strong className="text-sm text-brand-dark">Policy</strong>

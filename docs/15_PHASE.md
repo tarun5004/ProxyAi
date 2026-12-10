@@ -135,11 +135,11 @@ Update this block at the end of every work session.
 
 ```text
 Current Phase: Phase 13 — Cost-Bounded Serverless Re-platform
-Current Task: P13-05 — Request-driven frontend deployment path
-Current Status: P13-04 complete locally; no AWS resources were created
-Current Blocker: AWS CLI credentials are missing and CLI 2.31.3 must be updated before secure aws login
-Last Completed Task: P13-04 — Lambda API and worker packaging
-Last Completed Commit: aac361c feat(runtime): package API and workers for Lambda
+Current Task: P13-08 — Release gates, CI/CD, and manual AWS deployment
+Current Status: Core serverless AWS stacks are live; final frontend and live AI/demo smokes remain
+Current Blocker: Protected demo password is absent and the configured Groq key returns HTTP 401
+Last Completed Task: P13-07 plus P13-08 core AWS runtime deployment
+Last Completed Commit: Pending focused Phase 13 commit
 ```
 
 ## Approved Feature 1 — Lightweight LLM Evaluation and Regression Suite
@@ -1396,14 +1396,18 @@ always-on worker deployment is approved for the recruiter demo.
   mappings, DLQs, partial batch responses, and idempotent consumers.
 - [x] P13-04 — Package the Node API for Lambda and preserve streamed chat,
   authentication, encryption, tenant isolation, and safe readiness behavior.
-- [ ] P13-05 — Add S3/CloudFront hosting and the request-driven frontend path
+- [x] P13-05 — Add S3/CloudFront hosting and the request-driven frontend path
   without exposing backend secrets.
-- [ ] P13-06 — Replace the current public demo shortcut with a bounded
+- [x] P13-06 — Replace the current public demo shortcut with a bounded
   `PUBLIC_ADMIN_DEMO` login whose mutations and cross-user access are denied.
-- [ ] P13-07 — Add the public Python FastAPI/LangGraph ProxiAI knowledge
+- [x] P13-07 — Add the public Python FastAPI/LangGraph ProxiAI knowledge
   assistant over a curated public-safe corpus.
 - [ ] P13-08 — Configure CI/CD, run local release gates, deploy manually with
   least privilege, and perform one controlled live AI verification.
+
+  2026-12-10: The workspace now fits below the demo banner. Mocked browser
+  checks passed at 320, 390, 1024, 1180, and 1366 px. AWS deployment remains
+  pending: the home page responded on retry, but backend readiness failed.
 
 ## Phase 13 Exit Criteria
 
@@ -1434,7 +1438,7 @@ always-on worker deployment is approved for the recruiter demo.
 | Phase 10 | Completed | Bounded API/worker metrics, dashboard, alerts, dedicated runbooks, redaction/cardinality gates, and private scrape boundaries verified |
 | Phase 11 | Completed | Coverage, ten security gates, isolated Mongo/Redis/BullMQ integration, Docker, and deterministic release verification passed |
 | Phase 12 | Superseded, not certified | P12-01 through P12-08 remain historical evidence; P12-09/P12-10 were replaced by ADR-031 before final certification |
-| Phase 13 | In Progress | P13-04 Lambda API/worker packaging passed locally; P13-05 is next and AWS authentication is required before deployment |
+| Phase 13 | In Progress | Core AWS serverless stacks are live and release gates pass; P13-08 awaits the protected demo password, renewed Groq key, frontend stack, and final live verification |
 
 ---
 

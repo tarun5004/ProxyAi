@@ -1,0 +1,1 @@
+"""Public ProxiAI knowledge assistant."""

@@ -53,8 +53,9 @@ COPY --from=lambda-adapter /lambda-adapter /opt/extensions/lambda-adapter
 USER nonroot
 ENV AWS_LWA_INVOKE_MODE=response_stream
 ENV AWS_LWA_PORT=8080
-ENV AWS_LWA_READINESS_CHECK_PATH=/health/live
+ENV AWS_LWA_READINESS_CHECK_PATH=/health/ready
 ENV AWS_LWA_READINESS_CHECK_HEALTHY_STATUS=200-399
+ENV AWS_LWA_READINESS_CHECK_TIMEOUT_SECONDS=30
 ENV AWS_LWA_ASYNC_INIT=true
 
 # Lambda worker: use the AWS Node base image so the SQS handler can be invoked

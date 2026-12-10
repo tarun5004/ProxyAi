@@ -42,7 +42,7 @@ interface AuthValue extends AuthState {
     login(input: LoginInput): Promise<void>;
     logout(): Promise<void>;
     retrySession(): Promise<void>;
-    startPublicAdminDemo(): Promise<void>;
+    startPublicAdminDemo(input: LoginInput): Promise<void>;
     expirePublicDemo(): void;
 }
 
@@ -194,8 +194,8 @@ export function AuthProvider({ children }: Readonly<{ children: ReactNode }>) {
         }
     }, []);
 
-    const startPublicAdminDemo = useCallback(async () => {
-        const response = await startPublicAdminDemoRequest();
+    const startPublicAdminDemo = useCallback(async (input: LoginInput) => {
+        const response = await startPublicAdminDemoRequest(input);
         const me = await meRequest(response.data.accessToken);
 
         if (me.data.sessionMode !== "PUBLIC_ADMIN_DEMO") {

@@ -1,5 +1,9 @@
 import type { Logger } from "pino";
 
+import {
+    DEMO_ORGANISATION,
+    DEMO_PRIVATE_ADMIN,
+} from "../../shared/demo/demo-identities.js";
 import { AppError } from "../../shared/errors/app-error.js";
 import { verifyPassword } from "../../shared/security/password.js";
 import { appendAudit } from "../audit/audit.service.js";
@@ -406,6 +410,18 @@ export function createAuthService(
                     }),
                 }, auditContext, log);
 
+                throw createInvalidCredentialsError();
+            }
+
+            const requiresPublicDemoRoute =
+                input.organisationSlug === DEMO_ORGANISATION.slug
+                && input.emailNormalized === DEMO_PRIVATE_ADMIN.email;
+
+            if (requiresPublicDemoRoute) {
+                await performDummyVerification(input.password, log);
+                logFailedLogin(log, "USER_NOT_FOUND", {
+                    orgId: organisation.orgId,
+                });
                 throw createInvalidCredentialsError();
             }
 

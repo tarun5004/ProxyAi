@@ -234,7 +234,6 @@ export function ChatWorkspace({ initialConversationId }: Readonly<{ initialConve
         setRouting(undefined);
         setFallback(undefined);
         setCompletion(undefined);
-        setInspectorOpen(true);
 
         let conversation = activeConversation;
         let assistantId: string | undefined;

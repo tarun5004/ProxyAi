@@ -103,11 +103,46 @@ jobs:
       - run: npm run test:integration
       - run: npm run build
 
+  landing:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: landing
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.20.0
+          cache: npm
+          cache-dependency-path: landing/package-lock.json
+      - run: npm ci
+      - run: npm run verify
+
+  assistant:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: assistant
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+
   containers:
     runs-on: ubuntu-latest
-    needs: [frontend, backend]
+    needs: [frontend, backend, landing, assistant]
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
-      - run: docker build --tag proxiai-frontend:ci frontend
-      - run: docker build --tag proxiai-backend:ci backend
+      - run: docker build --target lambda-api --tag proxiai-api:ci backend
+      - run: docker build --target lambda-worker --tag proxiai-worker:ci backend
+      - run: >-
+          docker build --target lambda-frontend
+          --tag proxiai-frontend:ci frontend
+      - run: docker build --tag proxiai-assistant:ci assistant
+      - run: node --test scripts/serverless-runtime-contract.test.mjs

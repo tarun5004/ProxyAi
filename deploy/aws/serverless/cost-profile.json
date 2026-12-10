@@ -29,6 +29,11 @@
       "unitCostUsd": 0.0000166667
     },
     {
+      "name": "lambda-frontend-gb-seconds",
+      "monthlyQuantity": 500,
+      "unitCostUsd": 0.0000166667
+    },
+    {
       "name": "lambda-knowledge-gb-seconds",
       "monthlyQuantity": 1500,
       "unitCostUsd": 0.0000166667
@@ -62,6 +67,11 @@
       "name": "s3-request-contingency",
       "monthlyQuantity": 1,
       "unitCostUsd": 0.02
+    },
+    {
+      "name": "ecr-storage-gb",
+      "monthlyQuantity": 5,
+      "unitCostUsd": 0.1
     },
     {
       "name": "cloudwatch-log-ingestion-gb",

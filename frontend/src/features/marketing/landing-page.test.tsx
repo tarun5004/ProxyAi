@@ -12,7 +12,8 @@ describe("public landing experience", () => {
     it("renders the core product story and workspace calls to action", () => {
         render(<HomePage />);
 
-        expect(screen.getByRole("heading", { level: 1, name: /Govern enterprise AI before sensitive data reaches a provider/i })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 1, name: "Protect sensitive data when you use AI" })).toBeInTheDocument();
+        expect(screen.getByText(/checks your message before sending it to an AI provider/i)).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: /Enterprise AI needs a control plane/i })).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "Security controls before provider access" })).toBeInTheDocument();
         expect(screen.getByRole("heading", { name: "How ProxiAI works" })).toBeInTheDocument();

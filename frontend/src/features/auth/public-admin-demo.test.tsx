@@ -52,7 +52,11 @@ function DemoSessionProbe() {
             <output>{auth.demoExpiresAt ?? "countdown-not-started"}</output>
             <button
                 type="button"
-                onClick={() => void auth.startPublicAdminDemo()}
+                onClick={() => void auth.startPublicAdminDemo({
+                    organisationSlug: "novastack",
+                    email: "admin-demo@novastack.demo",
+                    password: "valid-demo-password",
+                })}
             >
                 Start session
             </button>
@@ -195,7 +199,8 @@ describe("public admin demo", () => {
         expect(screen.getByText("anonymous")).toBeInTheDocument();
     });
 
-    it("offers passwordless demo entry without embedding a password control", async () => {
+    it("requires the bounded demo credentials before starting the session", async () => {
+        const startPublicAdminDemo = vi.fn().mockResolvedValue(undefined);
         const useAuthSpy = vi.spyOn(
             await import("./auth-provider"),
             "useAuth",
@@ -205,8 +210,11 @@ describe("public admin demo", () => {
             login: vi.fn(),
             logout: vi.fn(),
             retrySession: vi.fn(),
-            startPublicAdminDemo: vi.fn(),
+            startPublicAdminDemo,
         });
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+            new Response(null, { status: 200 }),
+        ));
 
         const { rerender } = render(<DemoAccessSection />);
         expect(screen.getByRole("link", { name: "Open Admin Demo" }))
@@ -215,13 +223,29 @@ describe("public admin demo", () => {
             .toBeInTheDocument();
 
         rerender(<PublicAdminDemoScreen />);
-        expect(screen.getByRole("button", { name: /Open Admin Demo/i }))
+        expect(screen.getByRole("button", { name: /Login to Admin Demo/i }))
             .toBeInTheDocument();
-        expect(screen.queryByRole("textbox", { name: /password/i }))
-            .not.toBeInTheDocument();
-        expect(document.body.textContent).not.toContain(
-            "PUBLIC_ADMIN_PASSWORD_SENTINEL",
-        );
+        expect(screen.getByLabelText("Organisation slug"))
+            .toHaveValue("novastack");
+        expect(screen.getByLabelText("Email"))
+            .toHaveValue("admin-demo@novastack.demo");
+        expect(screen.getByLabelText("Password"))
+            .toHaveValue("");
+        fireEvent.change(screen.getByLabelText("Password"), {
+            target: { value: "PUBLIC_ADMIN_PASSWORD_SENTINEL" },
+        });
+
+        fireEvent.submit(screen.getByRole("button", {
+            name: /Login to Admin Demo/i,
+        }).closest("form")!);
+
+        await act(async () => Promise.resolve());
+        expect(startPublicAdminDemo).toHaveBeenCalledWith({
+            organisationSlug: "novastack",
+            email: "admin-demo@novastack.demo",
+            password: "PUBLIC_ADMIN_PASSWORD_SENTINEL",
+        });
+        expect(router.replace).toHaveBeenCalledWith("/admin");
         useAuthSpy.mockRestore();
     });
 });

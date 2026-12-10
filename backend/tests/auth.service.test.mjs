@@ -10,9 +10,14 @@ process.env.FRONTEND_ORIGIN ??= "http://localhost:3000";
 process.env.MONGO_URI ??= "mongodb://127.0.0.1:27017/proxiai_test";
 process.env.REDIS_URL ??= "redis://127.0.0.1:6379";
 
-const [{ createAuthService }, { AppError }] = await Promise.all([
+const [
+    { createAuthService },
+    { AppError },
+    { DEMO_ORGANISATION, DEMO_PRIVATE_ADMIN },
+] = await Promise.all([
     import("../dist/features/auth/auth.service.js"),
     import("../dist/shared/errors/app-error.js"),
+    import("../dist/shared/demo/demo-identities.js"),
 ]);
 
 const SENTINELS = {
@@ -416,6 +421,37 @@ test("successful login scopes the user lookup and persists refresh state before 
         ),
         true,
     );
+});
+
+test("the fixed public demo admin cannot create a standard refreshable session", async () => {
+    const organisation = createOrganisation({
+        slug: DEMO_ORGANISATION.slug,
+    });
+    const user = createUser({
+        email: DEMO_PRIVATE_ADMIN.email,
+        emailNormalized: DEMO_PRIVATE_ADMIN.email,
+        orgId: organisation.orgId,
+        role: "ORG_ADMIN",
+    });
+    const harness = createHarness({
+        organisation,
+        user,
+    });
+
+    const error = await captureError(
+        harness.service.login(
+            {
+                organisationSlug: DEMO_ORGANISATION.slug,
+                emailNormalized: DEMO_PRIVATE_ADMIN.email,
+                password: SENTINELS.password,
+            },
+            harness.logger,
+        ),
+    );
+
+    assertGenericCredentialFailure(error);
+    assert.equal(harness.calls.persistedMaterials.length, 0);
+    assert.equal(harness.calls.accessTokenInputs.length, 0);
 });
 
 test("refresh persistence is critical and prevents access-token creation", async () => {

@@ -1,7 +1,7 @@
 # ProxiAI AWS Deployment Architecture
 
 **Document ID:** DEPLOY-001
-**Status:** Historical ECS contract retained; serverless supersession approved
+**Status:** Serverless runtime deployed; final public frontend verification pending
 **Active Contract Marker:** `SERVERLESS_SUPERSESSION: ACTIVE`
 **Target:** Cost-bounded, request-driven AWS services in `ap-south-1`
 
@@ -20,7 +20,11 @@ the regression baseline until each responsibility has a tested replacement.
 
 The active target is:
 
-- S3 and CloudFront for static landing assets;
+- a private S3 bucket and CloudFront distribution for static landing assets;
+- a separate CloudFront distribution and image-based Next.js Lambda for the
+  request-driven application at the future `app.proxiai.me` origin;
+- same-origin `/api/*` and `/health/*` CloudFront behaviors that forward to the
+  Regional API Gateway while keeping backend origins out of browser code;
 - API Gateway REST API and Node.js Lambda for the application API and streamed
   chat responses;
 - DynamoDB on-demand with TTL and conditional writes for short-lived control
@@ -38,8 +42,24 @@ provisioned DynamoDB capacity. The steady-state estimate must remain at or
 below USD 3 per month before promotional credits, leaving margin below the USD
 5 operating target. AWS alarms are warnings, not a guaranteed hard stop.
 
-No AWS mutation is allowed while the console and CLI project-plan state are
-inconsistent or before cost and least-privilege deployment gates pass.
+The static bucket blocks public access. CloudFront uses origin access control
+for both S3 and the IAM-protected Lambda Function URL. Dynamic application and
+API responses disable caching, while immutable `/_next/static/*` assets use the
+managed optimized cache policy. No function uses provisioned concurrency, so
+the compute still scales to zero. The new AWS account currently exposes the
+minimum regional concurrency quota of 10 and requires all 10 executions to
+remain unreserved. For that reason, the templates keep reserved concurrency
+optional and disabled by default. API Gateway throttles, SQS event-source
+maximum concurrency, application budgets, and the regional account quota keep
+the demo bounded until AWS raises that quota.
+
+The registry, async queues, assistant, and API/worker runtime stacks are live
+in `ap-south-1`. Direct API liveness and readiness both return HTTP 200. The
+assistant infrastructure is live, but its controlled provider verification is
+blocked by an expired Groq key. The frontend stack and credential-backed demo
+login remain the final P13-08 work because the protected demo password has not
+yet been supplied. Custom domains and DNS are intentionally outside this
+current CloudFront-default-domain release boundary.
 
 ## 2. Historical ECS Platform
 

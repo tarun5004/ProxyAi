@@ -47,7 +47,7 @@ export function PublicAdminDemoBanner({
 
     return (
         <aside
-            className="sticky top-0 z-50 flex min-h-10 flex-wrap items-center justify-center gap-x-5 gap-y-1 border-b border-brand/20 bg-brand-soft px-4 py-2 text-xs font-medium text-brand-dark"
+            className="sticky top-0 z-50 flex min-h-10 shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 border-b border-brand/20 bg-brand-soft px-3 py-2 text-center text-xs font-medium text-brand-dark"
             aria-live="polite"
         >
             <span className="inline-flex items-center gap-2">
