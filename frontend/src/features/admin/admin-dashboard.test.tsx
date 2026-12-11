@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/errors/api-error";
@@ -92,6 +92,40 @@ describe("Phase 8 admin dashboard", () => {
         adminApi.listAdminAlerts.mockResolvedValue(envelope({ items: [] }));
         adminApi.listAdminUsers.mockResolvedValue(envelope({ items: [] }));
         adminApi.listAdminTeams.mockResolvedValue(envelope({ items: [] }));
+    });
+
+    it("runs sample policy changes without calling the real admin API", async () => {
+        const { AdminDemoScreen } = await import("./admin-demo-screen");
+        render(<AdminDemoScreen />);
+        expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Start 5-minute demo" }));
+        expect(await screen.findByText("Sample organisation")).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText("Mask threshold"), { target: { value: "25" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save policy" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Apply policy" }));
+        await waitFor(() => expect(screen.getByLabelText("Mask threshold")).toHaveValue(25));
+        expect(adminApi.updateAdminPolicy).not.toHaveBeenCalled();
+        expect(adminApi.getAdminSummary).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "End demo" }));
+        fireEvent.click(screen.getByRole("button", { name: "Start 5-minute demo" }));
+        expect(await screen.findByLabelText("Mask threshold")).toHaveValue(20);
+    });
+
+    it("discards the preview after five minutes", async () => {
+        const { AdminDemoScreen } = await import("./admin-demo-screen");
+        vi.useFakeTimers();
+        try {
+            render(<AdminDemoScreen />);
+            fireEvent.click(screen.getByRole("button", { name: "Start 5-minute demo" }));
+            expect(screen.getByText("Session expires in 05:00")).toBeInTheDocument();
+            await act(() => vi.advanceTimersByTimeAsync(299_000));
+            expect(screen.getByText("Session expires in 00:01")).toBeInTheDocument();
+            await act(() => vi.advanceTimersByTimeAsync(1_000));
+            expect(screen.getByRole("button", { name: "Start 5-minute demo" })).toBeInTheDocument();
+            expect(adminApi.getAdminSummary).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("shows loading then authoritative overview values", async () => {

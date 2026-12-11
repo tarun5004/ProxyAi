@@ -56,12 +56,12 @@ function ConfirmationDialog({
     }, [onCancel, working]);
 
     return (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="presentation">
+        <div className="fixed inset-0 z-[60] grid grid-rows-[minmax(0,1fr)] place-items-center bg-black/40 p-4" role="presentation">
             <section
                 aria-describedby={consequenceId}
                 aria-labelledby={titleId}
                 aria-modal="true"
-                className="w-full max-w-lg rounded-2xl border border-border-default bg-white p-6 shadow-2xl"
+                className="max-h-full min-h-0 w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-border-default bg-white p-4 shadow-2xl sm:p-6"
                 role="dialog"
             >
                 <div className="flex items-start gap-3">

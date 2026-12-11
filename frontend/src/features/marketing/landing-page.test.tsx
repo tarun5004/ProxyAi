@@ -22,7 +22,7 @@ describe("public landing experience", () => {
         expect(screen.getByText("VERIFIED RELEASE EVIDENCE")).toBeInTheDocument();
         expect(screen.getByText("78.24% lines")).toBeInTheDocument();
         expect(screen.getByText("77.62% lines")).toBeInTheDocument();
-        expect(screen.getByRole("heading", { name: "Try the real governed chat path." })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "Try the admin dashboard with sample data." })).toBeInTheDocument();
         expect(screen.getAllByRole("link", { name: "Open Admin Demo" }).every((link) => link.getAttribute("href") === "/demo-admin")).toBe(true);
         expect(screen.getAllByRole("link", { name: /Log in/i }).every((link) => link.getAttribute("href") === "/login")).toBe(true);
     });
@@ -37,10 +37,10 @@ describe("public landing experience", () => {
         expect(screen.getAllByRole("link", { name: "Demo" }).every((link) => link.getAttribute("href") === "#demo")).toBe(true);
     });
 
-    it("shows a passwordless read-only admin demo without exposing credentials", () => {
+    it("shows a passwordless sample admin demo without exposing credentials", () => {
         render(<HomePage />);
 
-        expect(screen.getByText(/read-only admin dashboard/i)).toBeInTheDocument();
+        expect(screen.getByText(/No password needed/i)).toBeInTheDocument();
         expect(screen.getByText(/may take 1–2 minutes to wake/i)).toBeInTheDocument();
         expect(document.body.textContent).not.toMatch(/DEMO_PUBLIC_PASSWORD|ORG_ADMIN password/i);
         expect(document.body.textContent).not.toMatch(/admin-demo@novastack\.demo/i);

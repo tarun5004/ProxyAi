@@ -17,21 +17,7 @@ import { useAuth } from "@/features/auth/auth-provider";
 import { appendUniquePage } from "@/lib/api/cursor-pagination";
 import { ApiError } from "@/lib/errors/api-error";
 
-import {
-    getAdminBilling,
-    getAdminSummary,
-    listAdminAlerts,
-    listAdminLogs,
-    listAdminTeams,
-    listAdminUsers,
-    revokeAdminUserSessions,
-    updateAdminAlert,
-    updateAdminPolicy,
-    updateAdminRetention,
-    updateAdminUserRole,
-    updateAdminUserStatus,
-    updateAdminUserTeam,
-} from "./admin.api";
+import * as liveAdminApi from "./admin.api";
 import { AdminAuditBrowser } from "./admin-audit-browser";
 import {
     AdminPaginationControl,
@@ -57,7 +43,8 @@ type AdminTab = "overview" | "users" | "usage" | "alerts" | "logs" | "audit";
 type LoadState = "loading" | "ready" | "error";
 type AdminPageResource = "alerts" | "logs" | "teams" | "users";
 type AdminResource = "summary" | "billing" | AdminPageResource;
-type RunAdminOperation = (operation: () => Promise<unknown>) => Promise<unknown>;
+export type AdminApi = Omit<typeof liveAdminApi, "ADMIN_PAGE_LIMIT">;
+type RunAdminOperation = (operation: (api: AdminApi) => Promise<unknown>) => Promise<unknown>;
 
 type AdminPagination = Record<AdminPageResource, AdminPageState>;
 type AdminResourceStates = Record<AdminResource, LoadState>;
@@ -105,22 +92,23 @@ function setAdminPageState(
     }));
 }
 
-export function AdminDashboard({ returnConversationId }: Readonly<{ returnConversationId?: string }>) {
+export function AdminDashboard({ returnConversationId, preview }: Readonly<{ returnConversationId?: string; preview?: { api: AdminApi; onExit: () => void } }>) {
     const auth = useAuth();
     const router = useRouter();
+    const api = preview?.api ?? liveAdminApi;
     const [tab, setTab] = useState<AdminTab>("overview");
     const [data, setData] = useState<AdminData>(emptyData);
     const [pagination, setPagination] = useState<AdminPagination>(emptyPagination);
     const [resourceStates, setResourceStates] = useState<AdminResourceStates>(initialResourceStates);
     const activePageRequests = useRef(new Set<AdminPageResource>());
     const permissions = auth.context?.permissions ?? [];
-    const canViewLogs = permissions.includes("admin:view_logs");
-    const canViewBilling = permissions.includes("admin:view_billing");
-    const canManageUsers = permissions.includes("admin:manage_users");
-    const canConfigurePolicy = permissions.includes("admin:configure_policy");
-    const canExportAudit = permissions.includes("admin:export_audit");
+    const canViewLogs = !!preview || permissions.includes("admin:view_logs");
+    const canViewBilling = !!preview || permissions.includes("admin:view_billing");
+    const canManageUsers = !!preview || permissions.includes("admin:manage_users");
+    const canConfigurePolicy = !!preview || permissions.includes("admin:configure_policy");
+    const canExportAudit = !!preview || permissions.includes("admin:export_audit");
     const canOpenAdmin = canViewLogs || canViewBilling || canManageUsers || canConfigurePolicy || canExportAudit;
-    const accessToken = auth.accessToken;
+    const accessToken = preview ? "sample-only" : auth.accessToken;
     const retrySession = auth.retrySession;
 
     const loadResource = useCallback(async (resource: AdminResource, signal?: AbortSignal, showBoundaryState = true): Promise<void> => {
@@ -134,34 +122,34 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
 
         try {
             if (resource === "summary") {
-                const response = await getAdminSummary(accessToken, signal);
+                const response = await api.getAdminSummary(accessToken, signal);
                 setData((current) => ({ ...current, summary: response.data }));
             } else if (resource === "billing") {
-                const response = await getAdminBilling(accessToken, signal);
+                const response = await api.getAdminBilling(accessToken, signal);
                 setData((current) => ({ ...current, billing: response.data }));
             } else if (resource === "logs") {
-                const response = await listAdminLogs(accessToken, { signal });
+                const response = await api.listAdminLogs(accessToken, { signal });
                 setData((current) => ({ ...current, logs: response.data.items }));
                 setAdminPageState(setPagination, resource, {
                     nextCursor: response.meta.nextCursor ?? null,
                     status: "idle",
                 });
             } else if (resource === "alerts") {
-                const response = await listAdminAlerts(accessToken, { signal });
+                const response = await api.listAdminAlerts(accessToken, { signal });
                 setData((current) => ({ ...current, alerts: response.data.items }));
                 setAdminPageState(setPagination, resource, {
                     nextCursor: response.meta.nextCursor ?? null,
                     status: "idle",
                 });
             } else if (resource === "users") {
-                const response = await listAdminUsers(accessToken, { signal });
+                const response = await api.listAdminUsers(accessToken, { signal });
                 setData((current) => ({ ...current, users: response.data.items }));
                 setAdminPageState(setPagination, resource, {
                     nextCursor: response.meta.nextCursor ?? null,
                     status: "idle",
                 });
             } else {
-                const response = await listAdminTeams(accessToken, { signal });
+                const response = await api.listAdminTeams(accessToken, { signal });
                 setData((current) => ({ ...current, teams: response.data.items }));
                 setAdminPageState(setPagination, resource, {
                     nextCursor: response.meta.nextCursor ?? null,
@@ -183,7 +171,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
             }
             throw error;
         }
-    }, [accessToken, retrySession]);
+    }, [accessToken, api, retrySession]);
 
     const refreshResources = useCallback(async (...resources: readonly AdminResource[]): Promise<void> => {
         await Promise.all(resources.map((resource) => loadResource(resource, undefined, false)));
@@ -191,14 +179,14 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
 
     const runAdminOperation = useCallback<RunAdminOperation>(async (operation) => {
         try {
-            return await operation();
+            return await operation(api);
         } catch (error: unknown) {
             if (error instanceof ApiError && error.status === 401) {
                 void retrySession();
             }
             throw error;
         }
-    }, [retrySession]);
+    }, [api, retrySession]);
 
     useEffect(() => {
         if (!accessToken || !canOpenAdmin) {
@@ -234,7 +222,6 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
     }
 
     async function loadMore(resource: AdminPageResource) {
-        const accessToken = auth.accessToken;
         const page = pagination[resource];
 
         if (
@@ -252,7 +239,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
 
         try {
             if (resource === "logs") {
-                const response = await listAdminLogs(accessToken, { cursor });
+                const response = await api.listAdminLogs(accessToken, { cursor });
                 setData((current) => ({
                     ...current,
                     logs: appendUniquePage(current.logs, response.data.items, (item) => item.requestId),
@@ -262,7 +249,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
                     status: "idle",
                 });
             } else if (resource === "alerts") {
-                const response = await listAdminAlerts(accessToken, { cursor });
+                const response = await api.listAdminAlerts(accessToken, { cursor });
                 setData((current) => ({
                     ...current,
                     alerts: appendUniquePage(current.alerts, response.data.items, (item) => item.alertId),
@@ -272,7 +259,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
                     status: "idle",
                 });
             } else if (resource === "users") {
-                const response = await listAdminUsers(accessToken, { cursor });
+                const response = await api.listAdminUsers(accessToken, { cursor });
                 setData((current) => ({
                     ...current,
                     users: appendUniquePage(current.users, response.data.items, (item) => item.userId),
@@ -282,7 +269,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
                     status: "idle",
                 });
             } else {
-                const response = await listAdminTeams(accessToken, { cursor });
+                const response = await api.listAdminTeams(accessToken, { cursor });
                 setData((current) => ({
                     ...current,
                     teams: appendUniquePage(current.teams, response.data.items, (item) => item.teamId),
@@ -310,11 +297,13 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
                         <BrandLogo compact />
                         <span className="hidden h-7 w-px bg-border-default sm:block" />
                         <div>
-                            <h1 className="m-0 text-base font-semibold">Organisation admin</h1>
-                            <p className="m-0 text-xs text-text-faint">Permission-scoped operations with append-only audit records</p>
+                            <h1 className="m-0 text-base font-semibold">{preview ? "Admin demo" : "Organisation admin"}</h1>
+                            <p className="m-0 text-xs text-text-soft">{preview ? "Sample data only. Changes stay in this tab and reset when you leave." : "Permission-scoped operations with append-only audit records"}</p>
                         </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    {preview ? (
+                        <button className="min-h-10 rounded-lg border border-border-default px-3 text-sm font-semibold" onClick={preview.onExit}>End demo</button>
+                    ) : <div className="flex items-center gap-2">
                         <Link
                             className="inline-flex items-center gap-2 rounded-lg border border-border-default bg-white px-3 py-2 text-xs font-semibold"
                             href={returnConversationId ? `/chat/${returnConversationId}` : "/chat"}
@@ -324,7 +313,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
                         <button className="grid size-9 place-items-center rounded-lg text-text-soft hover:bg-surface-green" onClick={() => void logout()} aria-label="Sign out">
                             <SignOut size={18} />
                         </button>
-                    </div>
+                    </div>}
                 </div>
             </header>
 
@@ -410,6 +399,7 @@ export function AdminDashboard({ returnConversationId }: Readonly<{ returnConver
                             accessToken={accessToken}
                             canExport={canExportAudit}
                             onUnauthorized={() => void retrySession()}
+                            api={api}
                         />
                     ) : null}
                 </section>
@@ -549,7 +539,7 @@ function Alerts({ alerts, page, accessToken, onChanged, onLoadMore, runOperation
                 {alerts.length === 0 ? <Empty label="No anomaly alerts found." /> : alerts.map((alert) => (
                     <div className="grid gap-2 border-b border-border-soft py-4 last:border-0 sm:grid-cols-[minmax(0,1fr)_auto]" key={alert.alertId}>
                         <div><strong className="text-sm">{alert.title}</strong><p className="mt-1 mb-0 text-xs text-text-soft">{alert.observedDay} · {formatNumber(alert.metadata.observedTokens)} tokens vs {formatNumber(alert.metadata.baselineAverageTokens)} baseline</p></div>
-                        <div className="flex items-center gap-2"><Badge value={alert.status} />{accessToken ? <MutationButton label={alert.status === "OPEN" ? "Resolve" : "Reopen"} run={() => runOperation(() => updateAdminAlert(accessToken, alert.alertId, alert.status === "OPEN"))} onDone={onChanged} successMessage="Alert status saved and verified." /> : null}</div>
+                        <div className="flex items-center gap-2"><Badge value={alert.status} />{accessToken ? <MutationButton label={alert.status === "OPEN" ? "Resolve" : "Reopen"} run={() => runOperation((api) => api.updateAdminAlert(accessToken, alert.alertId, alert.status === "OPEN"))} onDone={onChanged} successMessage="Alert status saved and verified." /> : null}</div>
                     </div>
                 ))}
                 <AdminPaginationControl label="alerts" page={page} onLoadMore={onLoadMore} />
@@ -602,13 +592,13 @@ function PolicyControls({ summary, accessToken, onChanged, runOperation }: Reado
                 consequence: "Threshold changes alter future masking and blocking decisions. The response cap limits each provider answer, while the monthly budget blocks future requests after cumulative usage reaches its limit.",
                 confirmLabel: "Apply policy",
             }}
-            run={() => runOperation(() => updateAdminPolicy(accessToken, { maskThreshold: Number(maskThreshold), blockThreshold: Number(blockThreshold), maxOutputTokensPerRequest: Number(maxOutputTokens), monthlyTokenBudget: Number(budget) }))}
+            run={() => runOperation((api) => api.updateAdminPolicy(accessToken, { maskThreshold: Number(maskThreshold), blockThreshold: Number(blockThreshold), maxOutputTokensPerRequest: Number(maxOutputTokens), monthlyTokenBudget: Number(budget) }))}
             onDone={onChanged}
         />
         <ConfirmedMutationButton
             label={`Use ${summary.organisation.retentionMode === "METADATA_ONLY" ? "encrypted storage" : "metadata only"}`}
             confirmation={retentionConfirmation(summary)}
-            run={() => runOperation(() => updateAdminRetention(accessToken, summary.organisation.retentionMode === "METADATA_ONLY" ? "ENCRYPTED_STORAGE" : "METADATA_ONLY"))}
+            run={() => runOperation((api) => api.updateAdminRetention(accessToken, summary.organisation.retentionMode === "METADATA_ONLY" ? "ENCRYPTED_STORAGE" : "METADATA_ONLY"))}
             onDone={onChanged}
         />
     </div></Panel>;
@@ -631,7 +621,7 @@ function UserControls({ user, teams, accessToken, onChanged, runOperation }: Rea
                     : "Effective permissions will be recomputed from the selected canonical role.",
                 confirmLabel: "Change role",
             })}
-            run={(value) => runOperation(() => updateAdminUserRole(accessToken, user.userId, value as AdminUserItem["role"]))}
+            run={(value) => runOperation((api) => api.updateAdminUserRole(accessToken, user.userId, value as AdminUserItem["role"]))}
             onDone={onChanged}
         >
             <option value="EMPLOYEE">Employee</option><option value="TEAM_LEAD">Team lead</option><option value="ORG_ADMIN">Org admin</option>
@@ -650,7 +640,7 @@ function UserControls({ user, teams, accessToken, onChanged, runOperation }: Rea
                 consequence: "Future team-scoped authorization uses this assignment. The backend remains authoritative for tenant-scoped team validation.",
                 confirmLabel: "Change team",
             })}
-            run={(value) => runOperation(() => updateAdminUserTeam(accessToken, user.userId, value || null))}
+            run={(value) => runOperation((api) => api.updateAdminUserTeam(accessToken, user.userId, value || null))}
             onDone={onChanged}
         >
             <option value="">No team</option>{teams.map((team) => <option key={team.teamId} value={team.teamId}>{team.name}</option>)}
@@ -658,7 +648,7 @@ function UserControls({ user, teams, accessToken, onChanged, runOperation }: Rea
         <ConfirmedMutationButton
             label={user.status === "ACTIVE" ? "Disable" : "Activate"}
             confirmation={statusConfirmation(user, userTarget)}
-            run={() => runOperation(() => updateAdminUserStatus(accessToken, user.userId, user.status === "ACTIVE" ? "DISABLED" : "ACTIVE"))}
+            run={() => runOperation((api) => api.updateAdminUserStatus(accessToken, user.userId, user.status === "ACTIVE" ? "DISABLED" : "ACTIVE"))}
             onDone={onChanged}
         />
         <ConfirmedMutationButton
@@ -670,7 +660,7 @@ function UserControls({ user, teams, accessToken, onChanged, runOperation }: Rea
                 consequence: "All active refresh sessions for this user will be revoked. Existing access tokens retain their approved bounded lifetime.",
                 confirmLabel: "Revoke sessions",
             }}
-            run={() => runOperation(() => revokeAdminUserSessions(accessToken, user.userId))}
+            run={() => runOperation((api) => api.revokeAdminUserSessions(accessToken, user.userId))}
             onDone={onChanged}
         />
     </div>;

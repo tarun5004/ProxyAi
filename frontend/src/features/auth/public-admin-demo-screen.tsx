@@ -185,10 +185,10 @@ export function PublicAdminDemoScreen({
                         <ShieldCheck size={26} weight="fill" aria-hidden="true" />
                     </span>
                     <h1 className="text-3xl font-bold tracking-[-0.04em]">
-                        {expired ? "Your demo session has expired." : "Public Admin Demo"}
+                        {expired ? "Your demo session has expired." : "Live Read-Only Demo"}
                     </h1>
                     <p className="max-w-md text-sm leading-6 text-text-soft">
-                        Explore how ProxiAI checks AI chat messages and shows policy decisions. The six-minute demo lets you view admin settings without changing them.
+                        Use your demo credentials to view live admin settings without changing them.
                     </p>
                 </div>
 
@@ -246,7 +246,7 @@ export function PublicAdminDemoScreen({
                         </p>
                     ) : null}
                     {phase === "idle" ? (
-                        <p>Demo backend may take 1–2 minutes to wake after inactivity.</p>
+                        <p>The AWS serverless backend may take 1–2 minutes to wake after inactivity.</p>
                     ) : null}
                 </div>
 

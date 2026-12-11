@@ -1405,6 +1405,14 @@ always-on worker deployment is approved for the recruiter demo.
 - [ ] P13-08 — Configure CI/CD, run local release gates, deploy manually with
   least privilege, and perform one controlled live AI verification.
 
+  Recruiter walkthrough: `/demo-admin` starts an on-demand five-minute
+  preview of the existing admin UI using fictional data and in-memory
+  actions. It makes no admin API calls, stores no credentials, and discards
+  edits when it ends. The credentialed read-only demo remains available
+  separately; it alone may need 1–2 minutes for a serverless cold start.
+  Serve build-generated `_next/static` files independently of the frontend
+  Lambda in the API Gateway fallback. Verify both flows in a normal browser.
+
   2026-12-10: The workspace now fits below the demo banner. Mocked browser
   checks passed at 320, 390, 1024, 1180, and 1366 px. AWS deployment remains
   pending: the home page responded on retry, but backend readiness failed.

@@ -5,10 +5,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { appendUniquePage } from "@/lib/api/cursor-pagination";
 import { ApiError } from "@/lib/errors/api-error";
 
-import {
-    downloadAdminAudit,
-    listAdminAudit,
-} from "./admin.api";
+import type { AdminApi } from "./admin-dashboard";
 import {
     ADMIN_AUDIT_ACTIONS,
     type AdminAuditAction,
@@ -30,6 +27,7 @@ interface AdminAuditBrowserProps {
     readonly accessToken: string;
     readonly canExport: boolean;
     readonly onUnauthorized: () => void;
+    readonly api: Pick<AdminApi, "listAdminAudit" | "downloadAdminAudit">;
 }
 
 type AuditLoadState = "loading" | "ready" | "error";
@@ -38,6 +36,7 @@ export function AdminAuditBrowser({
     accessToken,
     canExport,
     onUnauthorized,
+    api,
 }: Readonly<AdminAuditBrowserProps>) {
     const [draftFilters, setDraftFilters] = useState(createInitialFilters);
     const [appliedFilters, setAppliedFilters] = useState(createInitialFilters);
@@ -52,7 +51,7 @@ export function AdminAuditBrowser({
     const loadInitialPage = useCallback(async (signal?: AbortSignal) => {
         setLoadState("loading");
         try {
-            const response = await listAdminAudit(accessToken, toApiFilters(appliedFilters, signal));
+            const response = await api.listAdminAudit(accessToken, toApiFilters(appliedFilters, signal));
             setRecords(response.data.items);
             setPage({ nextCursor: response.meta.nextCursor ?? null, status: "idle" });
             setLoadState("ready");
@@ -61,7 +60,7 @@ export function AdminAuditBrowser({
             if (error instanceof ApiError && error.status === 401) onUnauthorized();
             setLoadState("error");
         }
-    }, [accessToken, appliedFilters, onUnauthorized]);
+    }, [accessToken, api, appliedFilters, onUnauthorized]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -90,7 +89,7 @@ export function AdminAuditBrowser({
         setPage({ nextCursor: cursor, status: "loading" });
 
         try {
-            const response = await listAdminAudit(accessToken, {
+            const response = await api.listAdminAudit(accessToken, {
                 ...toApiFilters(appliedFilters),
                 cursor,
             });
@@ -114,7 +113,7 @@ export function AdminAuditBrowser({
 
         try {
             const filters = toApiFilters(appliedFilters);
-            const blob = await downloadAdminAudit(
+            const blob = await api.downloadAdminAudit(
                 accessToken,
                 filters.dateFrom,
                 filters.dateTo,

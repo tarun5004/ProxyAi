@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 interface PublicAdminDemoBannerProps {
     readonly expiresAt: string;
     readonly onExpire: () => void;
+    readonly preview?: boolean;
 }
 
 function secondsRemaining(expiresAt: string): number {
@@ -24,6 +25,7 @@ export function formatDemoCountdown(totalSeconds: number): string {
 export function PublicAdminDemoBanner({
     expiresAt,
     onExpire,
+    preview,
 }: PublicAdminDemoBannerProps) {
     const [remaining, setRemaining] = useState(() =>
         secondsRemaining(expiresAt));
@@ -52,7 +54,7 @@ export function PublicAdminDemoBanner({
         >
             <span className="inline-flex items-center gap-2">
                 <ShieldCheck size={16} weight="fill" aria-hidden="true" />
-                Demo mode — administrative changes are disabled.
+                {preview ? "Sample demo — changes affect this tab only." : "Demo mode — administrative changes are disabled."}
             </span>
             <span className="inline-flex items-center gap-2 tabular-nums">
                 <ClockCountdown size={16} aria-hidden="true" />
