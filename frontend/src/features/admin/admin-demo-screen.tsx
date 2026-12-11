@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { PublicAdminDemoBanner } from "@/features/auth/public-admin-demo-banner";
@@ -145,7 +145,10 @@ function createPreviewApi(): AdminApi {
     };
 }
 
+const subscribeToHydration = () => () => undefined;
+
 export function AdminDemoScreen() {
+    const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
     const [session, setSession] = useState<{ api: AdminApi; expiresAt: string }>();
 
     if (session) {
@@ -163,7 +166,8 @@ export function AdminDemoScreen() {
                 <h1 className="text-3xl font-bold">Try the admin dashboard</h1>
                 <p className="text-sm leading-6 text-text-soft">Explore how ProxiAI checks AI requests and reports policy decisions. Try changing a policy, assigning a team, or exporting a sample audit. Nothing changes on the live system.</p>
                 <button
-                    className="min-h-12 w-full rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark"
+                    className="min-h-12 w-full rounded-[10px] bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
+                    disabled={!hydrated}
                     onClick={() => setSession({
                         api: createPreviewApi(),
                         expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
