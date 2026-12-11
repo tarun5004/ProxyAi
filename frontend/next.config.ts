@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 type FrontendBuildEnvironment = Partial<Pick<
     NodeJS.ProcessEnv,
-    "BACKEND_INTERNAL_ORIGIN" | "NODE_ENV" | "VERCEL"
+    "BACKEND_INTERNAL_ORIGIN" | "FRONTEND_ASSET_ORIGIN" | "NODE_ENV" | "VERCEL"
 >>;
 
 export function createNextConfig(
@@ -17,8 +17,20 @@ export function createNextConfig(
         };
     }
 
+    const assetPrefix = environment.NODE_ENV === "production"
+        ? environment.FRONTEND_ASSET_ORIGIN || undefined
+        : undefined;
+
+    if (assetPrefix) {
+        const url = new URL(assetPrefix);
+        if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || assetPrefix.endsWith("/")) {
+            throw new Error("FRONTEND_ASSET_ORIGIN must be an HTTPS URL without a trailing slash, credentials, query or fragment.");
+        }
+    }
+
     return {
         output: "standalone",
+        assetPrefix,
         poweredByHeader: false,
         reactStrictMode: true,
         async rewrites() {

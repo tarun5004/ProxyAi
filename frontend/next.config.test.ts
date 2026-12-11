@@ -3,6 +3,12 @@ import { describe, expect, it } from "vitest";
 import { createNextConfig } from "./next.config";
 
 describe("frontend deployment output", () => {
+    it("uses an HTTPS static origin only for the production standalone build", () => {
+        const FRONTEND_ASSET_ORIGIN = "https://demo-assets.example.com/release";
+        expect(createNextConfig({ NODE_ENV: "production", FRONTEND_ASSET_ORIGIN }).assetPrefix).toBe(FRONTEND_ASSET_ORIGIN);
+        expect(createNextConfig({ NODE_ENV: "development", FRONTEND_ASSET_ORIGIN }).assetPrefix).toBeUndefined();
+        expect(() => createNextConfig({ NODE_ENV: "production", FRONTEND_ASSET_ORIGIN: "http://example.com" })).toThrow();
+    });
     it("uses standard Vercel output and delegates proxying to src/proxy.ts", () => {
         const config = createNextConfig({
             NODE_ENV: "production",

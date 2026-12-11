@@ -8,6 +8,7 @@ RUN npm ci
 FROM node:22.23.2-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
+ARG FRONTEND_ASSET_ORIGIN
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 RUN npm run build

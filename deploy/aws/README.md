@@ -50,6 +50,22 @@ Share it separately with reviewers; never include it in a frontend build.
 Never pass protected values through CloudFormation parameters, Docker build
 arguments, committed environment files, command output, or logs.
 
+### API Gateway fallback: static frontend assets
+
+When the existing API Gateway router serves the workspace, its frontend Lambda
+should serve pages but not Next.js build chunks. Build the frontend image
+with `--build-arg FRONTEND_ASSET_ORIGIN=https://<assets-bucket>.s3.ap-south-1.amazonaws.com/releases/<revision>`.
+Extract `/app/.next/static` from that image and sync only its contents to
+`s3://<assets-bucket>/releases/<revision>/_next/static/` before updating Lambda.
+Use a dedicated bucket with HTTPS-only anonymous `s3:GetObject` restricted to
+`releases/*/_next/static/*`, no public listing or writes, and GET/HEAD CORS
+for the router origin. Keep the previous release files for rollback.
+Never upload the entire `.next` directory, server output, or environment files.
+
+The passwordless five-minute sample demo is at `/demo-admin`. Credentialed
+live read-only access remains at `/demo-admin?mode=live`; only the live flow
+waits for backend readiness after serverless inactivity.
+
 ## Scale-to-zero and limits
 
 No Lambda function has provisioned concurrency, so compute can scale to zero.
