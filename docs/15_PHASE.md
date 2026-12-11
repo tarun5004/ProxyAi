@@ -1418,6 +1418,8 @@ always-on worker deployment is approved for the recruiter demo.
   actual serverless deployment, and the public knowledge assistant. Submit
   questions explicitly through the existing same-origin `/assistant/query`.
   Do not provision a separate landing deployment for this demo.
+  The unified home and sample demo passed live browser checks at 390 and
+  1366 px. One submitted RAG question returned and displayed three sources.
 
   2026-12-11: The admin preview is deployed behind the API Gateway fallback
   with release-specific static assets on S3. Live Edge checks at 390 and

@@ -1993,3 +1993,18 @@ current deployment prerequisite or completion gate.
   assistant reply were verified against the live release.
 - Hosted GitHub CI failed before running steps. The frontend was built and
   deployed manually; this does not close P13-08.
+
+### 2026-12-11 — Unified homepage and public RAG walkthrough
+
+- The active frontend homepage keeps the product story and demo links, adds
+  project walkthrough and AWS deployment context, and exposes `Ask ProxiAI`
+  above the product sections. The separate landing app is not deployed.
+- The assistant only sends explicitly submitted requests to the existing
+  same-origin endpoint. The live walkthrough passed at 390 and 1366 px;
+  one real question returned three sources and rendered them in the UI.
+- The existing frontend Lambda, ECR repository, and static S3 bucket were
+  reused. The API Gateway fallback has a route-only 1 req/s throttle (burst 2)
+  and the assistant retains its daily 200-call provider budget.
+- AWS Free plan was active. SQS projected about 1.27 million requests against
+  its 1 million monthly free allowance, mostly idle event-source polling;
+  consumer mappings were preserved to avoid delaying background processing.
