@@ -1,12 +1,15 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import LoginPage from "@/app/(auth)/login/page";
 import HomePage from "@/app/page";
 import { LoginScreen } from "@/features/auth/login-screen";
 import { LandingHeader } from "@/features/marketing/components/landing-header";
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 
 describe("public landing experience", () => {
     it("renders the core product story and workspace calls to action", () => {
@@ -35,6 +38,53 @@ describe("public landing experience", () => {
         expect(screen.getAllByRole("link", { name: "Security" }).every((link) => link.getAttribute("href") === "#security")).toBe(true);
         expect(screen.getAllByRole("link", { name: "Evidence" }).every((link) => link.getAttribute("href") === "#evidence")).toBe(true);
         expect(screen.getAllByRole("link", { name: "Demo" }).every((link) => link.getAttribute("href") === "#demo")).toBe(true);
+    });
+
+    it("adds product previews and the actual AWS architecture to the live home", () => {
+        render(<HomePage />);
+
+        expect(screen.getByRole("heading", { name: "Explore the workspace" })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { name: "How the live demo runs on AWS" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Ask ProxiAI" })).toHaveAttribute("href", "#assistant");
+    });
+
+    it("asks for confirmation via submit and renders grounded answers with sources", async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+            answer: "ProxiAI masks sensitive data before routing.",
+            refused: false,
+            sources: [{ title: "Policy decisions", section: "masking" }],
+        })));
+        vi.stubGlobal("fetch", fetchMock);
+        render(<HomePage />);
+
+        const assistant = screen.getByRole("region", { name: "Ask ProxiAI" });
+        const question = within(assistant).getByRole("textbox", { name: "Question" });
+        const submit = within(assistant).getByRole("button", { name: "Ask question" });
+        expect(submit).toBeDisabled();
+        fireEvent.click(within(assistant).getByRole("button", { name: "How does ProxiAI mask sensitive data?" }));
+        expect(question).toHaveValue("How does ProxiAI mask sensitive data?");
+        expect(fetchMock).not.toHaveBeenCalled();
+        fireEvent.click(submit);
+
+        expect(await within(assistant).findByText("ProxiAI masks sensitive data before routing.")).toBeInTheDocument();
+        expect(within(assistant).getByText(/Policy decisions.*masking/)).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/assistant/query", expect.objectContaining({
+            method: "POST",
+            body: JSON.stringify({ question: "How does ProxiAI mask sensitive data?" }),
+        }));
+    });
+
+    it("explains capacity limits without automatically sending another request", async () => {
+        const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 429 }));
+        vi.stubGlobal("fetch", fetchMock);
+        render(<HomePage />);
+
+        const assistant = screen.getByRole("region", { name: "Ask ProxiAI" });
+        fireEvent.change(within(assistant).getByRole("textbox", { name: "Question" }), { target: { value: "What is the request flow?" } });
+        fireEvent.click(within(assistant).getByRole("button", { name: "Ask question" }));
+
+        expect(await within(assistant).findByRole("alert")).toHaveTextContent("usage limit");
+        expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("shows a passwordless sample admin demo without exposing credentials", () => {

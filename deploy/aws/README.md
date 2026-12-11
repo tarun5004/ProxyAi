@@ -66,6 +66,14 @@ The passwordless five-minute sample demo is at `/demo-admin`. Credentialed
 live read-only access remains at `/demo-admin?mode=live`; only the live flow
 waits for backend readiness after serverless inactivity.
 
+The live frontend home also serves the consolidated landing content and the
+public `Ask ProxiAI` widget. Do not deploy `landing/out` separately for this
+fallback. Keep `/assistant/*` mapped to the existing assistant Lambda; the
+widget calls `POST /assistant/query` only when a visitor submits a question.
+The fallback `$default` stage throttles `ANY /assistant/{proxy+}` to one
+request per second, with a burst of two. Keep the assistant's daily model-call
+budget enabled; the throttle is a best-effort request limit, not a spend cap.
+
 ## Scale-to-zero and limits
 
 No Lambda function has provisioned concurrency, so compute can scale to zero.
@@ -74,6 +82,11 @@ The current new-account regional concurrency quota is 10 and AWS requires that
 capacity to remain unreserved. Until the quota is raised, the deployment is
 bounded by API Gateway throttles, SQS event-source maximum concurrency,
 application request budgets, and the regional account quota.
+
+For this low-traffic demo, check actual SQS usage in AWS Free Tier in
+addition to the repo estimate. Lambda event-source mappings poll even when
+queues are empty. Do not disable those mappings on the live demo without
+accounting for delayed billing, analytics, and recovery jobs.
 
 The conservative cost contract is stored in
 `serverless/cost-profile.json`. Its current estimate is USD 2.571673 per month

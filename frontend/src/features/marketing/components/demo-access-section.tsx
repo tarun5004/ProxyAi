@@ -7,7 +7,7 @@ const limitations = [
     "Attachments are not implemented in the current MVP.",
     "Prompt cache and safe response replay remain deferred.",
     "Exact provider usage is never estimated when an interrupted stream omits usage.",
-    "The public demo is single-task, low-traffic infrastructure.",
+    "The AWS demo is sized for low traffic and can cold start after inactivity.",
     "No external penetration-test or compliance certification is claimed.",
 ] as const;
 

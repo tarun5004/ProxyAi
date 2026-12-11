@@ -1413,6 +1413,12 @@ always-on worker deployment is approved for the recruiter demo.
   Serve build-generated `_next/static` files independently of the frontend
   Lambda in the API Gateway fallback. Verify both flows in a normal browser.
 
+  Consolidate the public landing experience into the active frontend home.
+  Keep the stronger live copy and supplement it with product previews, the
+  actual serverless deployment, and the public knowledge assistant. Submit
+  questions explicitly through the existing same-origin `/assistant/query`.
+  Do not provision a separate landing deployment for this demo.
+
   2026-12-11: The admin preview is deployed behind the API Gateway fallback
   with release-specific static assets on S3. Live Edge checks at 390 and
   1366 px covered the demo actions, CSV export, reset, and chat composer.

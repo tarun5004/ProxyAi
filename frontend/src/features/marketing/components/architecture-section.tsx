@@ -26,7 +26,7 @@ const architectureAreas = [
         title: "Provider reliability",
     },
     {
-        detail: "Append-only usage records drive billing rollups; BullMQ workers reconcile billing, analytics, anomaly, health, and enqueue recovery.",
+        detail: "Append-only usage records drive billing rollups; SQS and a worker Lambda handle billing, analytics, anomaly, health, and enqueue recovery in the AWS demo.",
         icon: Queue,
         title: "Async accounting",
     },
