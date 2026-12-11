@@ -1413,9 +1413,12 @@ always-on worker deployment is approved for the recruiter demo.
   Serve build-generated `_next/static` files independently of the frontend
   Lambda in the API Gateway fallback. Verify both flows in a normal browser.
 
-  2026-12-10: The workspace now fits below the demo banner. Mocked browser
-  checks passed at 320, 390, 1024, 1180, and 1366 px. AWS deployment remains
-  pending: the home page responded on retry, but backend readiness failed.
+  2026-12-11: The admin preview is deployed behind the API Gateway fallback
+  with release-specific static assets on S3. Live Edge checks at 390 and
+  1366 px covered the demo actions, CSV export, reset, and chat composer.
+  One controlled live chat streamed and rendered an assistant reply.
+  The authenticated demo stays read-only. Hosted CI failed before steps ran;
+  this release used a manual AWS deploy.
 
 ## Phase 13 Exit Criteria
 
@@ -1446,7 +1449,7 @@ always-on worker deployment is approved for the recruiter demo.
 | Phase 10 | Completed | Bounded API/worker metrics, dashboard, alerts, dedicated runbooks, redaction/cardinality gates, and private scrape boundaries verified |
 | Phase 11 | Completed | Coverage, ten security gates, isolated Mongo/Redis/BullMQ integration, Docker, and deterministic release verification passed |
 | Phase 12 | Superseded, not certified | P12-01 through P12-08 remain historical evidence; P12-09/P12-10 were replaced by ADR-031 before final certification |
-| Phase 13 | In Progress | Core AWS serverless stacks are live and release gates pass; P13-08 awaits the protected demo password, renewed Groq key, frontend stack, and final live verification |
+| Phase 13 | In Progress | Core AWS serverless and the manual frontend fallback are live; hosted CI and the managed frontend stack remain open |
 
 ---
 

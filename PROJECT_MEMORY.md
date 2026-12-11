@@ -1978,3 +1978,18 @@ current deployment prerequisite or completion gate.
   stack cannot be completed safely. The configured Groq key returns HTTP 401,
   so the controlled live assistant call remains blocked. Neither secret value
   is stored or logged.
+
+### 2026-12-11 — Admin demo walkthrough on AWS
+
+- `/demo-admin` is a passwordless, five-minute browser sandbox. It shares the
+  existing admin UI but uses an in-memory adapter with fictional data. Changes
+  are discarded, and no real admin APIs are called.
+- `/demo-admin?mode=live` remains credentialed, server-authorized, and read-only.
+  The AWS cold-start notice applies to that route, not the browser sandbox.
+- The API Gateway fallback serves immutable Next.js assets from a dedicated
+  release-specific S3 prefix. The browser walkthrough passed at 390 and 1366 px
+  for the sandbox actions, export, and reset, and the live chat composer stayed
+  within both viewports. Backend readiness, live login, and one streamed
+  assistant reply were verified against the live release.
+- Hosted GitHub CI failed before running steps. The frontend was built and
+  deployed manually; this does not close P13-08.
