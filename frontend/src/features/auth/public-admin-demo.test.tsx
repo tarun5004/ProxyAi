@@ -86,8 +86,9 @@ describe("public admin demo", () => {
     it("waits for browser hydration before accepting a password", () => {
         const markup = renderToString(<AuthProvider><PublicAdminDemoScreen /></AuthProvider>);
         expect(markup).toMatch(/<input[^>]*type="password"[^>]*disabled/);
-        render(<AuthProvider><PublicAdminDemoScreen /></AuthProvider>);
-        expect(screen.getByLabelText("Password")).toBeEnabled();
+        const { getByLabelText, unmount } = render(<AuthProvider><PublicAdminDemoScreen /></AuthProvider>);
+        expect(getByLabelText("Password")).toBeEnabled();
+        unmount();
     });
 
     it("keeps browser wake health checks on the frontend origin", async () => {
@@ -227,7 +228,7 @@ describe("public admin demo", () => {
         const { rerender } = render(<DemoAccessSection />);
         expect(screen.getByRole("link", { name: "Open Admin Demo" }))
             .toHaveAttribute("href", "/demo-admin");
-        expect(screen.getByText(/may take 1–2 minutes to wake/i))
+        expect(screen.getByText(/the separate live demo may take 1–2 minutes to wake/i))
             .toBeInTheDocument();
 
         rerender(<PublicAdminDemoScreen />);
