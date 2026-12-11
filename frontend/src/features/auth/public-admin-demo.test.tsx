@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const authApi = vi.hoisted(() => ({
@@ -80,6 +81,13 @@ describe("public admin demo", () => {
     afterEach(() => {
         vi.useRealTimers();
         vi.unstubAllGlobals();
+    });
+
+    it("waits for browser hydration before accepting a password", () => {
+        const markup = renderToString(<AuthProvider><PublicAdminDemoScreen /></AuthProvider>);
+        expect(markup).toMatch(/<input[^>]*type="password"[^>]*disabled/);
+        render(<AuthProvider><PublicAdminDemoScreen /></AuthProvider>);
+        expect(screen.getByLabelText("Password")).toBeEnabled();
     });
 
     it("keeps browser wake health checks on the frontend origin", async () => {

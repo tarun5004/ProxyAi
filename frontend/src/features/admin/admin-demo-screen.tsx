@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { PublicAdminDemoBanner } from "@/features/auth/public-admin-demo-banner";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 import { AdminDashboard, type AdminApi } from "./admin-dashboard";
 import type { AdminAuditListOptions } from "./admin.api";
@@ -145,10 +146,8 @@ function createPreviewApi(): AdminApi {
     };
 }
 
-const subscribeToHydration = () => () => undefined;
-
 export function AdminDemoScreen() {
-    const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
+    const hydrated = useHydrated();
     const [session, setSession] = useState<{ api: AdminApi; expiresAt: string }>();
 
     if (session) {

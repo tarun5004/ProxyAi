@@ -7,6 +7,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { Button } from "@/components/ui/button";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 import { useAuth } from "./auth-provider";
 
@@ -133,6 +134,7 @@ export function PublicAdminDemoScreen({
     const abortController = useRef<AbortController | null>(null);
     const [phase, setPhase] = useState<WakePhase>("idle");
     const [password, setPassword] = useState("");
+    const hydrated = useHydrated();
 
     useEffect(() => () => abortController.current?.abort(), []);
 
@@ -221,6 +223,7 @@ export function PublicAdminDemoScreen({
                             value={password}
                             onChange={(event) => setPassword(event.target.value)}
                             autoComplete="off"
+                            disabled={!hydrated || busy}
                             required
                         />
                     </label>
@@ -254,7 +257,7 @@ export function PublicAdminDemoScreen({
                         className="inline-flex min-h-11.5 w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-brand px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
                         type="submit"
                         loading={busy}
-                        disabled={busy || password.length === 0}
+                        disabled={!hydrated || busy || password.length === 0}
                     >
                         {expired ? "Login again" : "Login to Admin Demo"}
                         <ArrowRight size={16} weight="bold" aria-hidden="true" />
